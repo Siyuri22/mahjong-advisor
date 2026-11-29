@@ -329,7 +329,8 @@ const TARGETS = [
 const state = {
   mode:'3', target:'hand', hand:[], rivers:[[],[],[],[]], dora:[],
   melds:[[],[],[],[]], nuki:0, undo:[], lastRiverAdd:null,
-  riichi:[false,false,false,false]
+  riichi:[false,false,false,false],
+  riverTilt:[[],[],[],[]], pendingTilt:[false,false,false,false]
 };
 let callCandidates=[];
 
@@ -583,7 +584,8 @@ function renderRiverPreview() {
     const arr=state.rivers[i]; let tiles='';
     for(let k=0;k<arr.length;k++) {
       const marked=state.lastRiverAdd && state.lastRiverAdd.player===i && state.lastRiverAdd.index===k;
-      tiles+='<span class="rp-tile clickable'+(marked?' just-added':'')+(state.riichi[i]?' rotated':'')+
+      const tilted=state.riverTilt[i][k]===true;
+      tiles+='<span class="rp-tile clickable'+(marked?' just-added':'')+(tilted?' rotated':'')+
         '" data-action="remove-river" data-river="'+i+'" data-pos="'+k+'" title="押すと削除（手牌には戻りません）">'+tileImg(arr[k])+'</span>';
     }
     const active=state.target==='river'+i;
@@ -662,18 +664,28 @@ function renderAll(syncText) {
   compute();
 }
 function snapshot() {
-  return JSON.parse(JSON.stringify({hand:state.hand,rivers:state.rivers,dora:state.dora,melds:state.melds,nuki:state.nuki,riichi:state.riichi}));
+  return JSON.parse(JSON.stringify({hand:state.hand,rivers:state.rivers,dora:state.dora,melds:state.melds,nuki:state.nuki,riichi:state.riichi,riverTilt:state.riverTilt,pendingTilt:state.pendingTilt}));
 }
 function pushUndo() { state.undo.push(snapshot()); if(state.undo.length>30) state.undo.shift(); }
+// 河に牌を置く。立直宣言牌（または鳴かれた後の次の牌）だけ横向き
+function pushRiverTile(player,tile) {
+  const tilted=state.pendingTilt[player]===true;
+  state.rivers[player].push(tile);
+  state.riverTilt[player].push(tilted);
+  state.pendingTilt[player]=false;
+  state.lastRiverAdd={player:player,index:state.rivers[player].length-1};
+}
 function discardTile(t) {
   const idx=state.hand.indexOf(t); if(idx<0) return;
-  pushUndo(); state.hand.splice(idx,1); state.rivers[0].push(t);
-  state.lastRiverAdd={player:0,index:state.rivers[0].length-1};
+  pushUndo(); state.hand.splice(idx,1); pushRiverTile(0,t);
   renderAll(true); feedback(NAMES[t]+' を捨てました（取り消し可）');
 }
 function undo() {
   const s=state.undo.pop(); if(!s) return;
-  state.hand=s.hand; state.rivers=s.rivers; state.dora=s.dora; state.melds=s.melds; state.nuki=s.nuki; state.riichi=(s.riichi||[false,false,false,false]).slice(); state.lastRiverAdd=null;
+  state.hand=s.hand; state.rivers=s.rivers; state.dora=s.dora; state.melds=s.melds; state.nuki=s.nuki;
+  state.riichi=(s.riichi||[false,false,false,false]).slice();
+  state.riverTilt=s.riverTilt||[[],[],[],[]]; state.pendingTilt=s.pendingTilt||[false,false,false,false];
+  state.lastRiverAdd=null;
   renderAll(true);
 }
 
@@ -885,8 +897,7 @@ document.body.addEventListener('click',e=>{
     msg=NAMES[t]+' を'+(target==='hand'?'手牌':'ドラ表示')+'に追加';
   }
   else if(target.startsWith('river')) {
-    const i=+target.slice(5); state.rivers[i].push(t);
-    state.lastRiverAdd={player:i,index:state.rivers[i].length-1};
+    const i=+target.slice(5); pushRiverTile(i,t);
     msg=NAMES[t]+' を河（'+['自分','対面','上家','下家'][i]+'）に追加';
   }
   else if(target.startsWith('meld')) {
@@ -913,7 +924,10 @@ document.body.addEventListener('click',e=>{
   const target=b.dataset.clear; pushUndo();
   if(target==='hand') state.hand=[];
   else if(target==='dora') state.dora=[];
-  else if(target.startsWith('river')) { const i=+target.slice(5); state.rivers[i]=[]; if(state.lastRiverAdd&&state.lastRiverAdd.player===i) state.lastRiverAdd=null; }
+  else if(target.startsWith('river')) {
+    const i=+target.slice(5); state.rivers[i]=[]; state.riverTilt[i]=[]; state.pendingTilt[i]=false;
+    if(state.lastRiverAdd&&state.lastRiverAdd.player===i) state.lastRiverAdd=null;
+  }
   else if(target.startsWith('meld')) state.melds[+target.slice(4)]=[];
   renderAll(true);
   feedback(((TARGETS.find(x=>x[0]===target)||[])[1]||target)+' をクリアしました');
@@ -921,8 +935,20 @@ document.body.addEventListener('click',e=>{
 document.body.addEventListener('click',e=>{
   const b=e.target.closest('[data-riichi]'); if(!b) return;
   const i=+b.dataset.riichi; pushUndo(); state.riichi[i]=!state.riichi[i];
+  if(state.riichi[i]) {
+    if(state.rivers[i].length) {
+      state.riverTilt[i][state.rivers[i].length-1]=true; // 宣言牌だけ横向き
+      state.pendingTilt[i]=false;
+    } else {
+      state.pendingTilt[i]=true; // 次の捨て牌が宣言牌
+    }
+  } else {
+    state.riverTilt[i]=state.rivers[i].map(()=>false);
+    state.pendingTilt[i]=false;
+  }
   renderAll(true);
-  feedback(['自分','対面','上家','下家'][i]+' の立直を'+(state.riichi[i]?'ON':'OFF')+'にしました');
+  feedback(['自分','対面','上家','下家'][i]+' の立直を'+(state.riichi[i]?'ON':'OFF')+'にしました'+
+    (state.riichi[i]?'（宣言牌のみ横向き、以降は縦）':''));
 });
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{
   if(state.mode===b.dataset.mode) return;
@@ -930,6 +956,7 @@ document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',(
   if(state.mode==='3') {
     state.hand=clean(state.hand); state.dora=clean(state.dora);
     state.rivers=state.rivers.map(clean); state.melds=state.melds.map(gs=>gs.map(clean).filter(g=>g.length));
+    state.riverTilt=state.rivers.map(r=>r.map(()=>false)); state.pendingTilt=[false,false,false,false];
   }
   renderAll(true);
   feedback(state.mode==='3'?'三麻：萬子2〜8は除外。北は手牌で押すと晒せます。':'四麻に切り替えました');
@@ -953,7 +980,7 @@ areaContainer.addEventListener('click',e=>{
   if(action==='remove-river') {
     pushUndo();
     const i=+el.dataset.river, k=+el.dataset.pos;
-    state.rivers[i].splice(k,1);
+    state.rivers[i].splice(k,1); state.riverTilt[i].splice(k,1);
     if(state.lastRiverAdd&&state.lastRiverAdd.player===i) state.lastRiverAdd=null;
     renderAll(true); feedback('河から'+NAMES[t]+'を削除しました（手牌には戻りません）'); return;
   }
@@ -981,7 +1008,11 @@ $('callList').addEventListener('click',e=>{
   pushUndo();
   for(const u of c.used) { const i=state.hand.indexOf(u); if(i>=0) state.hand.splice(i,1); }
   state.melds[0].push(c.meld.slice());
-  const ri=state.rivers[c.player].indexOf(c.tile); if(ri>=0) state.rivers[c.player].splice(ri,1);
+  const ri=state.rivers[c.player].indexOf(c.tile);
+  if(ri>=0) {
+    if(state.riverTilt[c.player][ri]) state.pendingTilt[c.player]=true; // 立直牌が鳴かれた→次の捨て牌を横向きに
+    state.rivers[c.player].splice(ri,1); state.riverTilt[c.player].splice(ri,1);
+  }
   if(state.lastRiverAdd&&state.lastRiverAdd.player===c.player) state.lastRiverAdd=null;
   renderAll(true);
   feedback(c.type+'：'+NAMES[c.tile]+' を鳴きました。'+(c.type==='カン'?'王牌を引いてから':'')+'捨てる牌を選んでください');
@@ -992,12 +1023,13 @@ $('resetMeldsBtn').addEventListener('click',()=>{
 });
 $('undoBtn').addEventListener('click',undo);
 $('clearBtn').addEventListener('click',()=>{
-  pushUndo(); state.hand=[]; state.rivers=[[],[],[],[]]; state.dora=[]; state.melds=[[],[],[],[]]; state.nuki=0; state.lastRiverAdd=null; renderAll(true);
+  pushUndo(); state.hand=[]; state.rivers=[[],[],[],[]]; state.riverTilt=[[],[],[],[]]; state.pendingTilt=[false,false,false,false]; state.dora=[]; state.melds=[[],[],[],[]]; state.nuki=0; state.lastRiverAdd=null; renderAll(true);
 });
 $('sampleBtn').addEventListener('click',()=>{
   pushUndo();
   state.hand=parseToArray('123m456p789s1122m5s');
   state.rivers=[parseToArray('5m8p3s'),parseToArray('2m4p7s'),parseToArray('9m1p6s'),parseToArray('3m6p2s')];
+  state.riverTilt=state.rivers.map(r=>r.map(()=>false)); state.pendingTilt=[false,false,false,false];
   state.dora=parseToArray('5p');
   state.melds=[[],[],[],[]]; state.nuki=0;
   state.mode=state.hand.some(isRemovedInSanma)?'4':'3';
@@ -1007,6 +1039,7 @@ $('sample3Btn').addEventListener('click',()=>{
   pushUndo(); state.mode='3';
   state.hand=parseToArray('19m123p456p789s118s');
   state.rivers=[parseToArray('7p3s'),parseToArray('2p5s'),parseToArray('9p6s'),parseToArray('4p2s')];
+  state.riverTilt=state.rivers.map(r=>r.map(()=>false)); state.pendingTilt=[false,false,false,false];
   state.dora=parseToArray('5p'); state.melds=[[],[],[],[]]; state.nuki=2;
   renderAll(true); feedback('3麻サンプル（抜きドラ2枚）を入力しました');
 });
@@ -1023,7 +1056,7 @@ for(const id of textIds) {
 
 $('clearTargetBtn').addEventListener('click',()=>{
   const t=state.target; pushUndo();
-  if(t.startsWith('river')) state.rivers[+t.slice(5)]=[];
+  if(t.startsWith('river')) { const i=+t.slice(5); state.rivers[i]=[]; state.riverTilt[i]=[]; state.pendingTilt[i]=false; }
   else if(t.startsWith('meld')) state.melds[+t.slice(4)]=[];
   state.lastRiverAdd=null;
   renderAll(true); feedback('入力先をクリアしました');
