@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>麻雀 最適解アシスタント</title>
 <style>
   :root {
@@ -12,19 +15,19 @@
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif; font-size:14px; line-height:1.6; }
   .wrap { max-width:1040px; margin:0 auto; padding:24px 16px 60px; }
-  .side-panel { position:fixed; right:14px; top:14px; width:134px; max-height:calc(100vh - 28px); overflow-y:auto;
-        background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px;
+  .side-panel { position:fixed; right:12px; top:12px; width:232px; max-height:calc(100vh - 24px); overflow-y:auto;
+        background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px;
         box-shadow:0 4px 16px rgba(0,0,0,.16); z-index:50; }
-  .sp-title { font-size:12px; font-weight:bold; text-align:center; margin-bottom:8px; color:var(--accent); }
-  .sp-targets { display:grid; grid-template-columns:1fr 1fr; gap:3px; margin-bottom:8px; }
-  .sp-btn { border:1px solid #c9c2b4; background:#fff; border-radius:4px; font-size:10px; padding:4px 2px; cursor:pointer; font-family:inherit; }
+  .sp-title { font-size:15px; font-weight:bold; text-align:center; margin-bottom:10px; color:var(--accent); }
+  .sp-targets { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:10px; }
+  .sp-btn { border:1px solid #c9c2b4; background:#fff; border-radius:4px; font-size:13px; padding:7px 2px; cursor:pointer; font-family:inherit; }
   .sp-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .sp-palette { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; justify-items:center; }
-  .side-panel .tf { width:26px; height:34px; }
-  .side-panel .tile-img { width:24px; height:32px; }
-  .sp-note { font-size:10px; color:var(--muted); margin-top:8px; text-align:center; }
-  @media (max-width:1300px) { .side-panel { display:none; } }
-  @media (min-width:1300px) { .wrap { transform:translateX(-75px); } }
+  .sp-palette { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; justify-items:center; }
+  .side-panel .tf { width:48px; height:64px; }
+  .side-panel .tile-img { width:46px; height:62px; }
+  .sp-note { font-size:12px; color:var(--muted); margin-top:10px; text-align:center; }
+  @media (max-width:899px) { .side-panel { display:none; } }
+  @media (min-width:900px) { .wrap { max-width:none; margin-left:12px; margin-right:256px; } }
   header h1 { margin:0 0 6px; font-size:24px; }
   header p { margin:0 0 12px; color:var(--muted); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:18px; box-shadow:0 2px 6px rgba(0,0,0,.04); }
@@ -142,15 +145,15 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>麻雀 最適解アシスタント</h1>
-    <p>牌イラストを押すだけで入力でき、捨て牌ごとの「牌効率・上がり効率・点効率・安全度」をその場で計算します。4麻／3麻（北抜き）対応。</p>
+    <h1>麻雀 最適解アシスタント <button class="plain small" id="reloadBtn" style="vertical-align:middle;font-size:11px">最新版を読み込む</button></h1>
+    <p>牌イラストを押すだけで入力でき、捨て牌ごとの「牌効率・上がり効率・点効率・安全度」をその場で計算します。初期モードは3麻（北抜き）です。</p>
   </header>
 
   <section class="card">
     <h2>1. モードと入力先</h2>
     <div class="row"><span class="lbl">モード</span>
-      <button class="pill" data-mode="4">4麻</button>
       <button class="pill on" data-mode="3">3麻（北抜き）</button>
+      <button class="pill" data-mode="4">4麻</button>
       <span class="hint" id="modeStatus">現在：3麻（萬子2〜8なし・北は抜きドラ）</span>
     </div>
     <div class="row"><span class="lbl">入力先</span><div id="targets"></div></div>
@@ -975,6 +978,7 @@ $('callList').addEventListener('click',e=>{
   renderAll(true);
   feedback(c.type+'：'+NAMES[c.tile]+' を鳴きました。'+(c.type==='カン'?'王牌を引いてから':'')+'捨てる牌を選んでください');
 });
+$('reloadBtn').addEventListener('click',()=>{ location.href=location.pathname+'?v='+Date.now(); });
 $('resetMeldsBtn').addEventListener('click',()=>{
   pushUndo(); state.melds=[[],[],[],[]]; renderAll(true); feedback('鳴きをすべてリセットしました');
 });
