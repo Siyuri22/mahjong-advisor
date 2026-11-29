@@ -272,6 +272,7 @@
       <li>デフォルトは3麻です。3麻では萬子の2〜8を除き、筒子・索子・字牌を使います。北は手牌で押すと晒して抜きドラになり、王牌から引いた牌を手牌へ追加します。抜きドラは手牌価値にのみ影響し、向聴数には影響しません。</li>
       <li>河プレビュー・河入力欄の「立」ボタンで各プレイヤーの立直状態を切り替えられます。立直中の家の河の牌は横向きに表示されます。</li>
       <li>判定基準は4つから複数選択できます。<b>牌効率</b>＝向聴数と有効牌、<b>上がり効率</b>＝役と和了のしやすさ、<b>点効率</b>＝ドラと翻数からの期待得点、<b>安全牌</b>＝河に出ている枚数です。選択した基準の平均で推奨牌を決めます。</li>
+      <li>聴牌時は待ち牌と待ち形（両面・嵌張・辺張・単騎・シャンポン）と残り枚数を表示します。</li>
       <li>聴牌時は立直判断を表示します。門清・非フリテン・和了牌残り枚数・既存の役の価値から「立直推奨／ダマテンも検討／フリテンで不可」などを判定します。</li>
       <li>4麻のチーで複数の組み合わせがある場合、河の「鳴」ボタンを押すと候補一覧が表示され、好きな形を選べます。</li>
       <li>和了形では翻・符・役名・点数を結果の一番下に表示します。和了方法は「自動判定」で、ツモ牌で上がっていればツモ、他家の捨て牌が上がり牌ならロンと判定します（手動で変更も可能）。ツモ損ありを選ぶと支払いを100点単位で切り捨てます。</li>
@@ -547,6 +548,29 @@ function winningTiles(c13,fixed,mode,visible) {
     if(sh<base) res.push({tile:t,rem});
   }
   return res;
+}
+function waitTypeFor(c13,t,fixed,mode) {
+  const c14=c13.slice(); c14[t]++;
+  const dec=decomposeWin(c14,fixed);
+  if(!dec) return '';
+  if(dec.pair===t && c13[t]===1) return '単騎';
+  if(dec.melds.some(m=>m.type==='trip'&&m.tile===t) && c13[t]>=2) return 'シャンポン';
+  const seq=dec.melds.find(m=>m.type==='seq' && t>=m.tile && t<=m.tile+2);
+  if(seq) {
+    const pos=t-seq.tile, s=seq.tile%9;
+    if(pos===1) return '嵌張';
+    if(pos===0 && s===6) return '辺張';
+    if(pos===2 && s===0) return '辺張';
+  }
+  return '両面';
+}
+function waitInfo(c13,fixed,mode,visible) {
+  return winningTiles(c13.slice(),fixed,mode,visible).map(w=>({
+    tile:w.tile, rem:w.rem, type:waitTypeFor(c13,w.tile,fixed,mode)
+  }));
+}
+function waitText(list) {
+  return list.length?list.map(w=>NAMES[w.tile]+'（'+w.type+'・残り'+w.rem+'枚）').join(' '):'なし';
 }
 function riichiJudge(c13,fixed,mode,visible,ownRiver,yakuLabels) {
   if(fixed>0) return {can:false,label:'鳴きあり',reason:'門清ではないため立直できません'};
@@ -833,6 +857,7 @@ function compute() {
     const uk=ukeire(handC.slice(),visible,fixed,mode);
     const yaku13=estimateHan(handC.slice(),meldC,fixed,mode,ds,state.nuki);
     const rj13=riichiJudge(handC.slice(),fixed,mode,visible,rivers[0],yaku13.labels);
+    const wait13=sh===0?waitInfo(handC.slice(),fixed,mode,visible):[];
     if(state.riichi[0]) { rj13.label='立直済み'; rj13.reason='立直済みです。ツモ切りを基本にしてください。'; }
     $('status').textContent='手牌 '+total+'枚（ツモ前）— 現在の状態'+(fixed?'（鳴き '+fixed+' 組込み）':'')+northWarn;
     $('status').className='status';
@@ -840,10 +865,11 @@ function compute() {
       '<div class="box"><div class="k">向聴数</div><div class="v">'+shantenText(sh)+'</div></div>'+
       '<div class="box eff"><div class="k">有効牌（残り）</div><div class="v">'+uk.total+'枚</div></div>'+
       '<div class="box"><div class="k">有効牌の種類</div><div class="v" style="font-size:14px">'+nameList(uk.tiles)+'</div></div>'+
+      '<div class="box"><div class="k">待ち（何待ち）</div><div class="v" style="font-size:14px">'+(sh===0?waitText(wait13):'—')+'</div></div>'+
       '<div class="box safe"><div class="k">立直判断</div><div class="v">'+rj13.label+'</div><div class="hint">'+(rj13.reason||'—')+'</div></div>'+nukiBox+riichiBox;
     $('tableWrap').innerHTML='<p class="muted">ツモって '+expected+'枚 になったら牌を追加してください。捨て牌ごとの判定が表示されます。</p>';
     $('callList').innerHTML='<p class="muted">鳴き候補は手牌が '+expected+'枚 になった時に表示されます。</p>';
-    $('explain').textContent=(sh===0?'聴牌です。'+rj13.label+'：'+rj13.reason:'あと '+sh+' 回効率を進めれば聴牌です。')+
+    $('explain').textContent=(sh===0?'聴牌です。待ち：'+waitText(wait13)+'\n'+rj13.label+'：'+rj13.reason:'あと '+sh+' 回効率を進めれば聴牌です。')+
       (opponentsRiichi.length?'\n【他家立直】'+opponentsRiichi.join('・')+' が立直中です。':'');
     return;
   }
@@ -868,7 +894,8 @@ function compute() {
     const rj=sh===0?riichiJudge(c13,fixed,mode,visible,rivers[0],yaku.labels):null;
     if(rj&&state.riichi[0]) { rj.label='立直済み'; rj.reason='立直済みです。ツモ切りを基本にしてください。'; }
     rows.push({tile:t,shanten:sh,ukeire:uk.total,effective:uk.tiles,safety:safety[t],
-               han:yaku.han,yaku:yaku.labels,dora:yaku.dora,riichi:rj});
+               han:yaku.han,yaku:yaku.labels,dora:yaku.dora,riichi:rj,
+               wait:sh===0?waitInfo(c13,fixed,mode,visible):[]});
   }
   const minSh=Math.min.apply(null,rows.map(r=>r.shanten));
   const maxUk=Math.max.apply(null,rows.filter(r=>r.shanten===minSh).map(r=>r.ukeire).concat([1]));
@@ -906,7 +933,7 @@ function compute() {
     '<div class="box eff"><div class="k">推奨捨て牌（'+critNames.join('＋')+'）</div><div class="v">'+NAMES[effBest.tile]+'</div><div class="hint">向聴数 '+shantenText(effBest.shanten)+' / 有効牌 '+effBest.ukeire+'枚 / 期待 '+effBest.expPoint+'点</div></div>'+
     '<div class="box safe"><div class="k">安全重視の捨て牌</div><div class="v">'+NAMES[safeBest.tile]+'</div><div class="hint">'+safetyText(safeBest.safety)+' / 向聴数 '+shantenText(safeBest.shanten)+'</div></div>'+nukiBox+riichiBox;
 
-  let html='<table><thead><tr><th>捨て牌</th><th>向聴数</th><th>有効牌</th><th>有効牌の種類</th><th>牌効率</th><th>上がり効率</th><th>点効率</th><th>安全</th><th>期待点</th><th>河安全度</th><th>立直</th><th></th><th>評価</th></tr></thead><tbody>';
+  let html='<table><thead><tr><th>捨て牌</th><th>向聴数</th><th>有効牌</th><th>有効牌の種類</th><th>牌効率</th><th>上がり効率</th><th>点効率</th><th>安全</th><th>期待点</th><th>河安全度</th><th>待ち</th><th>立直</th><th></th><th>評価</th></tr></thead><tbody>';
   for(const r of rows) {
     let badges='';
     if(r===effBest) badges+='<span class="badge e">推奨</span>';
@@ -916,6 +943,7 @@ function compute() {
       '<td>'+nameList(r.effective)+'</td>'+
       '<td>'+r.tileScore+'</td><td>'+r.winScore+'</td><td>'+r.pointScore+'</td><td>'+r.safeScore+'</td><td>'+r.expPoint+'</td>'+
       '<td>'+safetyText(r.safety)+'</td>'+
+      '<td style="font-size:11px">'+(r.wait.length?r.wait.map(w=>NAMES[w.tile]+'('+w.type+')').join(' '):'—')+'</td>'+
       '<td>'+(r.riichi?r.riichi.label:'—')+'</td>'+
       '<td><button class="plain small discard-btn" data-discard="'+r.tile+'">捨てる</button></td><td>'+badges+'</td></tr>';
   }
@@ -924,6 +952,7 @@ function compute() {
 
   let text='【'+critNames.join('＋')+'】'+NAMES[effBest.tile]+' を切ると向聴数 '+shantenText(effBest.shanten)+'、有効牌は '+effBest.ukeire+'枚（'+nameList(effBest.effective)+'）です。';
   text+='\n【想定役】'+(effBest.yaku.length?effBest.yaku.join('・'):'役なし')+'（計'+effBest.han+'翻、和了確率およそ'+effBest.winScore+'%、期待'+effBest.expPoint+'点）';
+  if(effBest.wait.length) text+='\n【待ち】'+waitText(effBest.wait);
   if(effBest.riichi) text+='\n【立直判断】'+effBest.riichi.label+'：'+effBest.riichi.reason;
   if(effBest.han<=0) text+='\nこの形では役が見込めません。役牌・断幺九・門清リーチなどを作る捨て方も検討してください。';
   if(safeBest!==effBest) text+='\n【安全】'+NAMES[safeBest.tile]+' は '+safetyText(safeBest.safety)+' で比較的安全ですが、向聴数は '+shantenText(safeBest.shanten)+'、有効牌は '+safeBest.ukeire+'枚です。';
