@@ -77,6 +77,11 @@
   .rp-row.active { background:#e7f1f7; }
   .rp-select { width:22px; height:22px; flex:0 0 22px; border-radius:50%; border:1px solid #9aa7ae; background:#fff; color:#9aa7ae; cursor:pointer; font-size:11px; line-height:1; padding:0; font-family:inherit; }
   .rp-select.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .rp-riichi { font-size:10px; padding:1px 5px; border:1px solid #c9c2b4; background:#fff; color:#888; border-radius:4px; cursor:pointer; font-family:inherit; }
+  .rp-riichi.on { background:#c0392b; border-color:#c0392b; color:#fff; font-weight:bold; }
+  .rp-tile.rotated { transform:rotate(90deg); margin:0 4px; }
+  .tf[data-rot="1"] { transform:rotate(90deg); margin:0 5px; }
+  .tf[data-rot="1"]:hover { transform:rotate(90deg) translateY(-2px); }
   .rp-label { width:40px; flex:0 0 40px; font-size:11px; font-weight:bold; color:#777; }
   .river-quick { border-top:1px dashed var(--line); margin-top:6px; padding-top:2px; }
   #riverQuickPalette .tf { width:26px; height:34px; }
@@ -236,7 +241,8 @@
       <li>結果の「捨てる」ボタンを押すと、その牌が手牌から消えて自分の河に移り、自動で再計算されます。「元に戻す」で取り消せます。</li>
       <li>鳴きたい牌は河の牌から自動判定し、「鳴いた後の手牌｜鳴き面子」を右側にプレビューします。「鳴く」ボタンで実際に鳴くと、手牌の右に鳴き面子が表示されます（チーは4麻の上家のみ、3麻ではチーなし）。</li>
       <li>自分の鳴きは固定面子として向聴数に数えます。他家の鳴きは「見えている牌」として有効牌数の計算に使います（安全度には含みません）。</li>
-      <li>3麻では萬子の2〜8を除き、筒子・索子・字牌を使います。北は手牌で押すと晒して抜きドラになり、王牌から引いた牌を手牌へ追加します。抜きドラは手牌価値にのみ影響し、向聴数には影響しません。</li>
+      <li>デフォルトは3麻です。3麻では萬子の2〜8を除き、筒子・索子・字牌を使います。北は手牌で押すと晒して抜きドラになり、王牌から引いた牌を手牌へ追加します。抜きドラは手牌価値にのみ影響し、向聴数には影響しません。</li>
+      <li>河プレビュー・河入力欄の「立」ボタンで各プレイヤーの立直状態を切り替えられます。立直中の家の河の牌は横向きに表示されます。</li>
       <li>判定基準は3つから複数選択できます。<b>牌効率</b>＝向聴数と有効牌のみ、<b>上がり効率</b>＝役（断幺九・役牌・七対子・国士無双・平和・門清リーチ）と和了のしやすさ、<b>点効率</b>＝ドラと翻数からの期待得点です。選択した基準の平均で推奨牌を決めます。</li>
       <li>聴牌時は立直判断を表示します。門清・非フリテン・和了牌残り枚数・既存の役の価値から「立直推奨／ダマテンも検討／フリテンで不可」などを判定します。</li>
       <li>安全重視は「向聴数を最大1段まで悪くしてでも河に出ている数が多い牌」です。</li>
@@ -308,8 +314,9 @@ const TARGETS = [
 ];
 
 const state = {
-  mode:'4', target:'hand', hand:[], rivers:[[],[],[],[]], dora:[],
-  melds:[[],[],[],[]], nuki:0, undo:[], lastRiverAdd:null
+  mode:'3', target:'hand', hand:[], rivers:[[],[],[],[]], dora:[],
+  melds:[[],[],[],[]], nuki:0, undo:[], lastRiverAdd:null,
+  riichi:[false,false,false,false]
 };
 let callCandidates=[];
 
@@ -563,11 +570,12 @@ function renderRiverPreview() {
     const arr=state.rivers[i]; let tiles='';
     for(let k=0;k<arr.length;k++) {
       const marked=state.lastRiverAdd && state.lastRiverAdd.player===i && state.lastRiverAdd.index===k;
-      tiles+='<span class="rp-tile'+(marked?' just-added':'')+'" title="'+NAMES[arr[k]]+'">'+tileImg(arr[k])+'</span>';
+      tiles+='<span class="rp-tile'+(marked?' just-added':'')+(state.riichi[i]?' rotated':'')+'" title="'+NAMES[arr[k]]+'">'+tileImg(arr[k])+'</span>';
     }
     const active=state.target==='river'+i;
     h+='<div class="rp-row'+(active?' active':'')+'">'+
        '<button class="rp-select'+(active?' on':'')+'" data-set-target="river'+i+'" title="入力先を'+labels[i]+'の河にする">'+(active?'●':'○')+'</button>'+
+       '<button class="rp-riichi'+(state.riichi[i]?' on':'')+'" data-riichi="'+i+'" title="'+labels[i]+'の立直を切り替え">立</button>'+
        '<span class="rp-label">'+labels[i]+'</span><span class="rp-tiles">'+
        (tiles||'<span class="muted">（なし）</span>')+'</span><span class="rp-count">'+arr.length+'枚</span></div>';
   }
@@ -602,7 +610,7 @@ function buildTargets() {
 function buildRivers() {
   const labels=['河（自分）','河（対面）','河（上家）','河（下家）'];
   $('rivers').innerHTML=labels.map((l,i)=>
-    '<div class="field" id="field-river'+i+'"><div class="field-head">'+l+' <button class="add-btn" data-set-target="river'+i+'">＋ ここに追加</button> <button class="clear-btn" data-clear="river'+i+'">クリア</button></div><div class="area" id="area-river'+i+'"></div>'+
+    '<div class="field" id="field-river'+i+'"><div class="field-head">'+l+' <button class="add-btn" data-set-target="river'+i+'">＋ ここに追加</button> <button class="clear-btn" data-clear="river'+i+'">クリア</button> <button class="rp-riichi" data-riichi="'+i+'">立直</button></div><div class="area" id="area-river'+i+'"></div>'+
     '<input type="text" id="txt-river'+i+'" placeholder="例: 3m7p1s" autocomplete="off"></div>').join('');
 }
 function buildMelds() {
@@ -618,7 +626,8 @@ function renderArea(target,arr) {
   } else {
     const action = target==='hand'?'discard':target==='river0'?'return':'remove';
     const shown = target==='hand' ? arr.slice().sort((a,b)=>a-b) : arr; // 理牌
-    el.innerHTML=shown.map(t=>tileFace(t,target==='hand'&&state.mode==='3'&&t===30?'nuki':action)).join('') || '<span class="hint">（なし）</span>';
+    const rot = target.startsWith('river') && state.riichi[+target.slice(5)] ? 'data-rot="1"' : '';
+    el.innerHTML=shown.map(t=>tileFace(t,target==='hand'&&state.mode==='3'&&t===30?'nuki':action,rot)).join('') || '<span class="hint">（なし）</span>';
   }
 }
 function syncTextInputs() {
@@ -645,7 +654,7 @@ function renderAll(syncText) {
   compute();
 }
 function snapshot() {
-  return JSON.parse(JSON.stringify({hand:state.hand,rivers:state.rivers,dora:state.dora,melds:state.melds,nuki:state.nuki}));
+  return JSON.parse(JSON.stringify({hand:state.hand,rivers:state.rivers,dora:state.dora,melds:state.melds,nuki:state.nuki,riichi:state.riichi}));
 }
 function pushUndo() { state.undo.push(snapshot()); if(state.undo.length>30) state.undo.shift(); }
 function discardTile(t) {
@@ -656,7 +665,7 @@ function discardTile(t) {
 }
 function undo() {
   const s=state.undo.pop(); if(!s) return;
-  state.hand=s.hand; state.rivers=s.rivers; state.dora=s.dora; state.melds=s.melds; state.nuki=s.nuki; state.lastRiverAdd=null;
+  state.hand=s.hand; state.rivers=s.rivers; state.dora=s.dora; state.melds=s.melds; state.nuki=s.nuki; state.riichi=(s.riichi||[false,false,false,false]).slice(); state.lastRiverAdd=null;
   renderAll(true);
 }
 
@@ -685,6 +694,8 @@ function compute() {
   const mode=state.mode, fixed=ownMelds;
   const ds=doraSet(doraC);
   const nukiBox=state.mode==='3'?'<div class="box"><div class="k">抜きドラ（晒した北）</div><div class="v">ドラ '+state.nuki+'枚</div><div class="hint">向聴数には影響しません</div></div>':'';
+  const opponentsRiichi=[1,2,3].filter(i=>state.riichi[i]).map(i=>['','対面','上家','下家'][i]);
+  const riichiBox=opponentsRiichi.length?'<div class="box safe"><div class="k">他家の立直</div><div class="v" style="font-size:15px">'+opponentsRiichi.join('・')+'</div><div class="hint">生牌は危険／河の牌は安全</div></div>':'';
   const northWarn=northInHand?' ⚠ 手牌に北が残っています。北を押して晒してください。':'';
 
   const expected=14-3*fixed;
@@ -699,16 +710,18 @@ function compute() {
     const uk=ukeire(handC.slice(),visible,fixed,mode);
     const yaku13=estimateHan(handC.slice(),meldC,fixed,mode,ds,state.nuki);
     const rj13=riichiJudge(handC.slice(),fixed,mode,visible,rivers[0],yaku13.labels);
+    if(state.riichi[0]) { rj13.label='立直済み'; rj13.reason='立直済みです。ツモ切りを基本にしてください。'; }
     $('status').textContent='手牌 '+total+'枚（ツモ前）— 現在の状態'+(fixed?'（鳴き '+fixed+' 組込み）':'')+northWarn;
     $('status').className='status';
     $('summary').innerHTML=
       '<div class="box"><div class="k">向聴数</div><div class="v">'+shantenText(sh)+'</div></div>'+
       '<div class="box eff"><div class="k">有効牌（残り）</div><div class="v">'+uk.total+'枚</div></div>'+
       '<div class="box"><div class="k">有効牌の種類</div><div class="v" style="font-size:14px">'+nameList(uk.tiles)+'</div></div>'+
-      '<div class="box safe"><div class="k">立直判断</div><div class="v">'+rj13.label+'</div><div class="hint">'+(rj13.reason||'—')+'</div></div>'+nukiBox;
+      '<div class="box safe"><div class="k">立直判断</div><div class="v">'+rj13.label+'</div><div class="hint">'+(rj13.reason||'—')+'</div></div>'+nukiBox+riichiBox;
     $('tableWrap').innerHTML='<p class="muted">ツモって '+expected+'枚 になったら牌を追加してください。捨て牌ごとの判定が表示されます。</p>';
     $('callList').innerHTML='<p class="muted">鳴き候補は手牌が '+expected+'枚 になった時に表示されます。</p>';
-    $('explain').textContent=sh===0?'聴牌です。'+rj13.label+'：'+rj13.reason:'あと '+sh+' 回効率を進めれば聴牌です。';
+    $('explain').textContent=(sh===0?'聴牌です。'+rj13.label+'：'+rj13.reason:'あと '+sh+' 回効率を進めれば聴牌です。')+
+      (opponentsRiichi.length?'\n【他家立直】'+opponentsRiichi.join('・')+' が立直中です。':'');
     return;
   }
 
@@ -729,6 +742,7 @@ function compute() {
     const uk=ukeire(c13,visible,fixed,mode);
     const yaku=estimateHan(c13,meldC,fixed,mode,ds,state.nuki);
     const rj=sh===0?riichiJudge(c13,fixed,mode,visible,rivers[0],yaku.labels):null;
+    if(rj&&state.riichi[0]) { rj.label='立直済み'; rj.reason='立直済みです。ツモ切りを基本にしてください。'; }
     rows.push({tile:t,shanten:sh,ukeire:uk.total,effective:uk.tiles,safety:safety[t],
                han:yaku.han,yaku:yaku.labels,dora:yaku.dora,riichi:rj});
   }
@@ -754,7 +768,7 @@ function compute() {
   $('status').className='status';
   $('summary').innerHTML=
     '<div class="box eff"><div class="k">推奨捨て牌（'+critNames.join('＋')+'）</div><div class="v">'+NAMES[effBest.tile]+'</div><div class="hint">向聴数 '+shantenText(effBest.shanten)+' / 有効牌 '+effBest.ukeire+'枚 / 期待 '+effBest.expPoint+'点</div></div>'+
-    '<div class="box safe"><div class="k">安全重視の捨て牌</div><div class="v">'+NAMES[safeBest.tile]+'</div><div class="hint">'+safetyText(safeBest.safety)+' / 向聴数 '+shantenText(safeBest.shanten)+'</div></div>'+nukiBox;
+    '<div class="box safe"><div class="k">安全重視の捨て牌</div><div class="v">'+NAMES[safeBest.tile]+'</div><div class="hint">'+safetyText(safeBest.safety)+' / 向聴数 '+shantenText(safeBest.shanten)+'</div></div>'+nukiBox+riichiBox;
 
   let html='<table><thead><tr><th>捨て牌</th><th>向聴数</th><th>有効牌</th><th>有効牌の種類</th><th>牌効率</th><th>上がり効率</th><th>点効率</th><th>期待点</th><th>河安全度</th><th>立直</th><th></th><th>評価</th></tr></thead><tbody>';
   for(const r of rows) {
@@ -778,7 +792,8 @@ function compute() {
   if(effBest.han<=0) text+='\nこの形では役が見込めません。役牌・断幺九・門清リーチなどを作る捨て方も検討してください。';
   if(safeBest!==effBest) text+='\n【安全】'+NAMES[safeBest.tile]+' は '+safetyText(safeBest.safety)+' で比較的安全ですが、向聴数は '+shantenText(safeBest.shanten)+'、有効牌は '+safeBest.ukeire+'枚です。';
   else text+='\nこの局面では推奨と安全が一致しています。';
-  if(safety[effBest.tile]===0) text+='\n※ 推奨の牌は生牌です。他家が聴牌しているなら安全牌の確保を優先した方が良い場面もあります。';
+  if(opponentsRiichi.length) text+='\n【他家立直】'+opponentsRiichi.join('・')+' が立直中です。河に出ていない牌は危険なので、安全牌の確保を優先した方が良い場面もあります。';
+  if(safety[effBest.tile]===0) text+='\n推奨の牌は生牌です。他家の立直・聴牌状況を確認してください。';
   $('explain').textContent=text;
 
   // 鳴き候補（河の牌から判定）と鳴いた後の形
@@ -894,6 +909,12 @@ document.body.addEventListener('click',e=>{
   else if(target.startsWith('meld')) state.melds[+target.slice(4)]=[];
   renderAll(true);
   feedback(((TARGETS.find(x=>x[0]===target)||[])[1]||target)+' をクリアしました');
+});
+document.body.addEventListener('click',e=>{
+  const b=e.target.closest('[data-riichi]'); if(!b) return;
+  const i=+b.dataset.riichi; pushUndo(); state.riichi[i]=!state.riichi[i];
+  renderAll(true);
+  feedback(['自分','対面','上家','下家'][i]+' の立直を'+(state.riichi[i]?'ON':'OFF')+'にしました');
 });
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{
   if(state.mode===b.dataset.mode) return;
