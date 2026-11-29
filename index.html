@@ -57,6 +57,10 @@
   .tf { position:relative; display:inline-flex; align-items:center; justify-content:center; width:35px; height:47px;
         user-select:none; flex:0 0 auto; }
   .tile-img { width:33px; height:45px; object-fit:contain; pointer-events:none; display:block; }
+  .tile-wrap { position:relative; display:inline-block; }
+  .red-label { position:absolute; left:1px; top:1px; z-index:1; background:#c0392b; color:#fff; font-size:9px;
+        line-height:11px; padding:0 2px; border-radius:2px; font-weight:bold; }
+  .tile-img.red-tile { filter:saturate(1.2); }
   .clickable, .tf[data-action] { cursor:pointer; }
   .tf.disabled { opacity:.3; filter:grayscale(1); cursor:not-allowed; }
   .clickable:hover, .tf[data-action]:hover { transform:translateY(-2px); }
@@ -287,6 +291,7 @@
       <li>和了形では翻・符・役名・点数を結果の一番下に表示します。和了方法は「自動判定」で、ツモ牌で上がっていればツモ、他家の捨て牌が上がり牌ならロンと判定します（手動で変更も可能）。ツモ損ありを選ぶと支払いを100点単位で切り捨てます。</li>
       <li>安全重視は「向聴数を最大1段まで悪くしてでも河に出ている数が多い牌」です。</li>
       <li>向聴数は通常形・七対子・国士無双を考慮します（3麻は国士無双なし）。</li>
+      <li>赤ドラは右パレットの赤5（0m/0p/0s）で追加できます。テキスト入力でも <code>0m</code> 等で入力でき、翻数に＋1されます。</li>
     </ul>
   </section>
 </div>
@@ -345,8 +350,10 @@ const NAMES = (() => {
   for (let i=1;i<=9;i++) a.push(i+'p');
   for (let i=1;i<=9;i++) a.push(i+'s');
   a.push('東','南','西','北','白','發','中');
+  a.push('赤5m','赤5p','赤5s'); // 34,35,36
   return a;
 })();
+const RED_INDEX={4:34,13:35,22:36};
 const KANJI_NUM = ['一','二','三','四','五','六','七','八','九'];
 const HONOR_KANJI = ['東','南','西','北','白','發','中'];
 const HONOR_COLOR = {27:'#333',28:'#333',29:'#333',30:'#333',31:'#2f7bb5',32:'#2f9461',33:'#c0392b'};
@@ -363,21 +370,22 @@ const state = {
 };
 let callCandidates=[];
 
-function tileClass(i) { return i<9?'man':i<18?'pin':i<27?'sou':'honor'; }
-function isRemovedInSanma(i) { return i>=1 && i<=7; } // 萬子の2〜8が三麻では無い
+function baseTile(i) { return i>=34?i-30:i; }
+function tileClass(i) { const b=baseTile(i); return b<9?'man':b<18?'pin':b<27?'sou':'honor'; }
+function isRemovedInSanma(i) { const b=baseTile(i); return b>=1 && b<=7; } // 萬子の2〜8が三麻では無い
 function clean(arr) {
-  const seen = new Array(34).fill(0); const out = [];
+  const seen = new Array(37).fill(0); const out = [];
   for (const t of arr) {
     if (state.mode==='3' && isRemovedInSanma(t)) continue;
-    if (t<0 || t>33 || seen[t]>=4) continue;
+    if (t<0 || t>36 || seen[t]>=4) continue;
     seen[t]++; out.push(t);
   }
   return out;
 }
-function toCounts(arr) { const c = new Array(34).fill(0); for (const t of arr) c[t]++; return c; }
+function toCounts(arr) { const c = new Array(37).fill(0); for (const t of arr) c[t]++; return c; }
 
 function parseTiles(str) {
-  const c = new Array(34).fill(0);
+  const c = new Array(37).fill(0);
   if (!str) return c;
   const s = str.normalize('NFKC').replace(/[\s,、・/\\｜|]/g, '');
   const honor = {'東':27,'南':28,'西':29,'北':30,'白':31,'發':32,'中':33,'E':27,'S':28,'W':29,'N':30};
@@ -405,7 +413,22 @@ function parseTiles(str) {
   }
   return c;
 }
-function parseToArray(str) { const c=parseTiles(str); const a=[]; for(let i=0;i<34;i++) for(let k=0;k<c[i];k++) a.push(i); return a; }
+function parseToArray(str) {
+  const c=parseTiles(str); const a=[];
+  for(let i=0;i<34;i++) for(let k=0;k<c[i];k++) {
+    if(RED_INDEX[i]!==undefined && a.filter(x=>x===i).length===0 && c[i]>0) { /* 通常牌として扱う */ }
+    a.push(i);
+  }
+  // 「0m/0p/0s」表記を赤牌に変換
+  const low=(str||'').toLowerCase().replace(/[\s,、・/\\]/g,'');
+  const m=low.match(/0([mps])/g)||[];
+  for(const tok of m) {
+    const idx=tok[1]==='m'?34:tok[1]==='p'?35:36;
+    const b=tok[1]==='m'?4:tok[1]==='p'?13:22;
+    const bi=a.indexOf(b); if(bi>=0) { a[bi]=idx; }
+  }
+  return a;
+}
 function parseMelds(str) {
   const groups=[];
   for (const token of (str||'').split(/\s+/).filter(Boolean)) {
@@ -418,7 +441,9 @@ function parseMelds(str) {
 function toNotation(arr) {
   const c=toCounts(arr); let s='';
   for (const [from,to,suf] of [[0,9,'m'],[9,18,'p'],[18,27,'s']]) {
-    let d=''; for(let i=from;i<to;i++) for(let k=0;k<c[i];k++) d+=(i-from+1);
+    let d='';
+    for(let i=from;i<to;i++) for(let k=0;k<c[i];k++) d+=(i-from+1);
+    for(let r=0;r<3;r++) if(c[34+r] && from===[0,9,18][r]) d+='0';
     if (d) s+=d+suf;
   }
   for (let i=27;i<34;i++) for(let k=0;k<c[i];k++) s+=HONOR_KANJI[i-27];
@@ -438,7 +463,9 @@ function tileFace(i, action, extraAttrs) {
 }
 
 /* ---------- 向聴数 ---------- */
-function calcStandardShanten(counts, fixedMelds) {
+function calcStandardShanten(raw, fixedMelds) {
+  const counts=raw.slice(0,34);
+  for(let b=0;b<3;b++) counts[4+b*9]+=raw[34+b]||0; // 赤5を通常5に統合
   let best=8; const baseMelds=fixedMelds||0;
   function dfs(i,melds,partials,pair) {
     if (i>=34) {
@@ -464,14 +491,20 @@ function calcStandardShanten(counts, fixedMelds) {
   dfs(0,baseMelds,0,0);
   return best;
 }
+function toBaseCounts(c) {
+  const a=c.slice(0,34);
+  for(let b=0;b<3;b++) a[4+b*9]+=c[34+b]||0;
+  return a;
+}
 function calcSevenPairs(c) {
-  let pairs=0,kinds=0;
-  for(let i=0;i<34;i++){ if(c[i]>0) kinds++; pairs+=Math.floor(c[i]/2); }
+  const a=toBaseCounts(c); let pairs=0,kinds=0;
+  for(let i=0;i<34;i++){ if(a[i]>0) kinds++; pairs+=Math.floor(a[i]/2); }
   return 6-pairs+Math.max(0,7-kinds);
 }
 function calcOrphans(c) {
+  const a=toBaseCounts(c);
   const idx=[0,8,9,17,18,26,27,28,29,30,31,32,33]; let found=0,pair=0;
-  for(const i of idx){ if(c[i]>0) found++; if(c[i]>=2) pair=1; }
+  for(const i of idx){ if(a[i]>0) found++; if(a[i]>=2) pair=1; }
   return 13-found-pair;
 }
 function shanten(c,fixedMelds,mode) {
@@ -484,7 +517,7 @@ function ukeire(c13,visible,fixedMelds,mode) {
   const base=shanten(c13,fixedMelds,mode); const tiles=[]; let total=0;
   for(let t=0;t<34;t++) {
     if (mode==='3' && (isRemovedInSanma(t)||t===30)) continue;
-    const rem=4-visible[t]; if(rem<=0) continue;
+    const rem=4-visible[t] - (RED_INDEX[t]?visible[RED_INDEX[t]]:0); if(rem<=0) continue;
     c13[t]++; const sh=shanten(c13,fixedMelds,mode); c13[t]--;
     if (sh<base) { total+=rem; tiles.push(t); }
   }
@@ -496,18 +529,18 @@ function nameList(arr){ return arr.length?arr.map(i=>NAMES[i]).join(' '):'なし
 
 /* ---------- 上がり効率・点効率の簡易モデル ---------- */
 function doraSet(doraC) {
-  const s=new Array(34).fill(false);
-  for(let i=0;i<34;i++) {
+  const s=new Array(37).fill(false);
+  for(let i=0;i<37;i++) {
     if(!doraC[i]) continue;
-    let n;
-    if(i===8) n=0; else if(i===17) n=9; else if(i===26) n=18;
-    else if(i===30) n=27; else if(i===33) n=31; else n=i+1;
+    const b=baseTile(i); let n;
+    if(b===8) n=0; else if(b===17) n=9; else if(b===26) n=18;
+    else if(b===30) n=27; else if(b===33) n=31; else n=b+1;
     s[n]=true;
   }
   return s;
 }
 function estimateHan(c13,meldC,fixed,mode,doraSet,nuki) {
-  const total=c13.map((v,i)=>v+meldC[i]);
+  const total=toBaseCounts(c13.map((v,i)=>v+meldC[i]));
   const labels=[];
   let isSimples=true;
   for(let i=0;i<34;i++) {
@@ -523,7 +556,9 @@ function estimateHan(c13,meldC,fixed,mode,doraSet,nuki) {
   if(!fixed) labels.push('門清');
   if(!fixed && shanten(c13,fixed,mode)<=0) labels.push('立直');
   let dora=nuki;
-  for(let i=0;i<34;i++) if(doraSet[i]) dora+=total[i];
+  for(let i=0;i<37;i++) if(doraSet[i]) dora+=(c13[i]+meldC[i])||0;
+  const aka=[c13[34]+meldC[34],c13[35]+meldC[35],c13[36]+meldC[36]].reduce((a,b)=>a+b,0);
+  if(aka) labels.push('赤ドラ'+aka);
   if(dora) labels.push('ドラ'+dora);
   let han=0;
   for(const l of labels) {
@@ -552,7 +587,7 @@ function winningTiles(c13,fixed,mode,visible) {
   const base=shanten(c13,fixed,mode); const res=[];
   for(let t=0;t<34;t++) {
     if(mode==='3'&&(isRemovedInSanma(t)||t===30)) continue;
-    const rem=4-visible[t]; if(rem<=0) continue;
+    const rem=4-visible[t]-(RED_INDEX[t]?visible[RED_INDEX[t]]:0); if(rem<=0) continue;
     c13[t]++; const sh=shanten(c13,fixed,mode); c13[t]--;
     if(sh<base) res.push({tile:t,rem});
   }
@@ -603,7 +638,8 @@ function riichiJudge(c13,fixed,mode,visible,ownRiver,yakuLabels) {
 }
 
 /* ---------- 和了時点数計算（簡易） ---------- */
-function decomposeWin(counts,fixedCount) {
+function decomposeWin(rawCounts,fixedCount) {
+  const counts=toBaseCounts(rawCounts);
   const need=4-fixedCount;
   function find(c,melds) {
     if(melds.length===need) return c.every(v=>v===0)?melds.slice():null;
@@ -622,9 +658,9 @@ function decomposeWin(counts,fixedCount) {
 }
 function isTerminalOrHonor(i) { return i>=27 || i%9===0 || i%9===8; }
 function calcWinningScore(c14,ownGroups,mode,doraSet,nuki,riichi,isTsumo,isDealer,tsumoLoss) {
-  const meldC=new Array(34).fill(0);
+  const meldC=new Array(37).fill(0);
   for(const g of ownGroups) for(const t of g) meldC[t]++;
-  const total=c14.map((v,i)=>v+meldC[i]);
+  const total=toBaseCounts(c14.map((v,i)=>v+meldC[i]));
   const fixed=ownGroups.length;
   const dec=decomposeWin(c14,fixed);
   const chiitoi=!fixed && calcSevenPairs(c14)<=0;
@@ -653,7 +689,9 @@ function calcWinningScore(c14,ownGroups,mode,doraSet,nuki,riichi,isTsumo,isDeale
   if(riichi) { labels.push('立直'); han+=1; }
   if(!fixed && isTsumo) { labels.push('門清自摸'); han+=1; }
   let dora=nuki;
-  for(let i=0;i<34;i++) if(doraSet[i]) dora+=total[i];
+  for(let i=0;i<37;i++) if(doraSet[i]) dora+=(c14[i]+meldC[i])||0;
+  const aka=(c14[34]+meldC[34]+c14[35]+meldC[35]+c14[36]+meldC[36])||0;
+  if(aka) { labels.push('赤ドラ'+aka); han+=aka; }
   if(dora) { labels.push('ドラ'+dora); han+=dora; }
   let basic=fu*Math.pow(2,han+2); let limit='';
   if(han>=13) { basic=8000; limit='役満'; }
@@ -688,12 +726,12 @@ function detectWinType(handC,drawTile,rivers,fixed,mode) {
 function buildSidePanel() {
   $('sideTargets').innerHTML=TARGETS.map(([id,label])=>'<button class="sp-btn" data-set-target="'+id+'">'+label+'</button>').join('');
   let html='';
-  for(let i=0;i<34;i++) html+='<span class="tf clickable '+tileClass(i)+((state.mode==='3'&&isRemovedInSanma(i))?' disabled':'')+'" data-add="'+i+'" title="'+NAMES[i]+'">'+tileFaceInner(i)+'</span>';
+  for(let i=0;i<37;i++) html+='<span class="tf clickable '+tileClass(i)+((state.mode==='3'&&isRemovedInSanma(i))?' disabled':'')+'" data-add="'+i+'" title="'+NAMES[i]+'">'+tileFaceInner(i)+'</span>';
   $('sidePalette').innerHTML=html;
 }
 function tileImagesFromCounts(c) {
   let h='';
-  for(let i=0;i<34;i++) for(let k=0;k<c[i];k++) h+=tileImg(i);
+  for(let i=0;i<37;i++) for(let k=0;k<c[i];k++) h+=tileImg(i);
   return h || '<span class="muted">なし</span>';
 }
 function renderRiverPreview() {
@@ -760,7 +798,9 @@ function setTarget(t) {
   feedback('入力先：'+label+' — '+(t.startsWith('river')||t.startsWith('meld')?'下のクイックパレットで追加できます':'牌パレットを押して追加'));
 }
 function tileImg(i) {
-  return '<img class="tile-img" src="'+TILE_DATA[i]+'" alt="'+NAMES[i]+'" draggable="false">';
+  const src=TILE_DATA[i] || TILE_DATA[baseTile(i)]; // 赤牌は通常牌の画像に赤ラベル
+  const red=i>=34?'<span class="red-label">赤</span>':'';
+  return '<span class="tile-wrap">'+red+'<img class="tile-img'+(i>=34?' red-tile':'')+'" src="'+src+'" alt="'+NAMES[i]+'" draggable="false"></span>';
 }
 function tileFaceInner(i) { return tileImg(i); }
 function buildTargets() {
@@ -844,14 +884,18 @@ function compute() {
   const total=handC.reduce((a,b)=>a+b,0);
 
   const visible=handC.map((v,i)=>Math.min(4,v+rivers.reduce((s,r)=>s+r[i],0)+doraC[i]+meldC[i]+(state.mode==='3'&&i===30?state.nuki:0)));
+  for(let b=0;b<3;b++) visible[4+b*9]=Math.min(4,visible[4+b*9]+visible[34+b]);
+  const akaCount=handC[34]+handC[35]+handC[36]+meldC[34]+meldC[35]+meldC[36];
   const safety=new Array(34).fill(0);
   for(const r of rivers) for(let i=0;i<34;i++) if(r[i]>0) safety[i]++;
+  for(const r of rivers) for(let i=34;i<37;i++) if(r[i]>0) safety[baseTile(i)]++;
 
   const mode=state.mode, fixed=ownMelds;
   const ds=doraSet(doraC);
   const nukiBox=state.mode==='3'?'<div class="box"><div class="k">抜きドラ（晒した北）</div><div class="v">ドラ '+state.nuki+'枚</div><div class="hint">向聴数には影響しません</div></div>':'';
   const opponentsRiichi=[1,2,3].filter(i=>state.riichi[i]).map(i=>['','対面','上家','下家'][i]);
   const riichiBox=opponentsRiichi.length?'<div class="box safe"><div class="k">他家の立直</div><div class="v" style="font-size:15px">'+opponentsRiichi.join('・')+'</div><div class="hint">生牌は危険／河の牌は安全</div></div>':'';
+  const akaBox=akaCount?'<div class="box"><div class="k">赤ドラ</div><div class="v">'+akaCount+'枚</div><div class="hint">手牌・鳴きの赤5</div></div>':'';
   const northWarn=northInHand?' ⚠ 手牌に北が残っています。北を押して晒してください。':'';
 
   const expected=14-3*fixed;
@@ -875,7 +919,7 @@ function compute() {
       '<div class="box eff"><div class="k">有効牌（残り）</div><div class="v">'+uk.total+'枚</div></div>'+
       '<div class="box"><div class="k">有効牌の種類</div><div class="v" style="font-size:14px">'+nameList(uk.tiles)+'</div></div>'+
       '<div class="box"><div class="k">待ち（何待ち）</div><div class="v" style="font-size:14px">'+(sh===0?waitText(wait13):'—')+'</div></div>'+
-      '<div class="box safe"><div class="k">立直判断</div><div class="v">'+rj13.label+'</div><div class="hint">'+(rj13.reason||'—')+'</div></div>'+nukiBox+riichiBox;
+      '<div class="box safe"><div class="k">立直判断</div><div class="v">'+rj13.label+'</div><div class="hint">'+(rj13.reason||'—')+'</div></div>'+nukiBox+riichiBox+akaBox;
     $('tableWrap').innerHTML='<p class="muted">ツモって '+expected+'枚 になったら牌を追加してください。捨て牌ごとの判定が表示されます。</p>';
     $('callList').innerHTML='<p class="muted">鳴き候補は手牌が '+expected+'枚 になった時に表示されます。</p>';
     $('explain').textContent=(sh===0?'聴牌です。待ち：'+waitText(wait13)+'\n'+rj13.label+'：'+rj13.reason:'あと '+sh+' 回効率を進めれば聴牌です。')+
@@ -893,7 +937,7 @@ function compute() {
   if(crit.safe) critNames.push('安全牌');
 
   const rows=[];
-  for(let t=0;t<34;t++) {
+  for(let t=0;t<37;t++) {
     if(!handC[t]) continue;
     if(mode==='3'&&(isRemovedInSanma(t)||t===30)) continue;
     const c13=handC.slice(); c13[t]--;
@@ -940,7 +984,7 @@ function compute() {
   $('status').className='status';
   $('summary').innerHTML=
     '<div class="box eff"><div class="k">推奨捨て牌（'+critNames.join('＋')+'）</div><div class="v">'+NAMES[effBest.tile]+'</div><div class="hint">向聴数 '+shantenText(effBest.shanten)+' / 有効牌 '+effBest.ukeire+'枚 / 期待 '+effBest.expPoint+'点</div></div>'+
-    '<div class="box safe"><div class="k">安全重視の捨て牌</div><div class="v">'+NAMES[safeBest.tile]+'</div><div class="hint">'+safetyText(safeBest.safety)+' / 向聴数 '+shantenText(safeBest.shanten)+'</div></div>'+nukiBox+riichiBox;
+    '<div class="box safe"><div class="k">安全重視の捨て牌</div><div class="v">'+NAMES[safeBest.tile]+'</div><div class="hint">'+safetyText(safeBest.safety)+' / 向聴数 '+shantenText(safeBest.shanten)+'</div></div>'+nukiBox+riichiBox+akaBox;
 
   let html='<table><thead><tr><th>捨て牌</th><th>向聴数</th><th>有効牌</th><th>有効牌の種類</th><th>牌効率</th><th>上がり効率</th><th>点効率</th><th>安全</th><th>期待点</th><th>河安全度</th><th>待ち</th><th>立直</th><th></th><th>評価</th></tr></thead><tbody>';
   for(const r of rows) {
@@ -976,7 +1020,7 @@ function compute() {
   const c13now=handC.slice(); c13now[effBest.tile]--;
   const yakuNow=estimateHan(c13now,meldC,fixed,mode,ds,state.nuki);
   for(let p=1;p<=3;p++) {
-    for(let t=0;t<34;t++) {
+    for(let t=0;t<37;t++) {
       if(!rivers[p][t]) continue;
       if(mode==='3' && (isRemovedInSanma(t)||t===30)) continue;
       const opts=[];
