@@ -1003,6 +1003,10 @@ $('sample3Btn').addEventListener('click',()=>{
   renderAll(true); feedback('3麻サンプル（抜きドラ2枚）を入力しました');
 });
 
+// 入力欄を先に生成してからイベントを登録する（順序が逆だと null で例外になる）
+buildRivers();
+buildMelds();
+
 const textIds=['hand','dora',...[0,1,2,3].map(i=>'river'+i),...[0,1,2,3].map(i=>'meld'+i)];
 for(const id of textIds) {
   $('txt-'+id).addEventListener('input',e=>{
@@ -1017,8 +1021,6 @@ for(const id of textIds) {
 
 for(const id of ['crit-tile','crit-win','crit-point']) $(id).addEventListener('change',compute);
 
-buildRivers();
-buildMelds();
 renderAll(true);
 </script>
 </body>
