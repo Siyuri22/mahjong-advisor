@@ -149,9 +149,9 @@
   <section class="card">
     <h2>1. モードと入力先</h2>
     <div class="row"><span class="lbl">モード</span>
-      <button class="pill on" data-mode="4">4麻</button>
-      <button class="pill" data-mode="3">3麻（北抜き）</button>
-      <span class="hint">3麻では萬子の2〜8が消え、「北」は抜きドラ（晒して王牌を引く）になります</span>
+      <button class="pill" data-mode="4">4麻</button>
+      <button class="pill on" data-mode="3">3麻（北抜き）</button>
+      <span class="hint" id="modeStatus">現在：3麻（萬子2〜8なし・北は抜きドラ）</span>
     </div>
     <div class="row"><span class="lbl">入力先</span><div id="targets"></div></div>
     <div class="row" id="nukiBox" hidden><span class="lbl">抜きドラ</span>
@@ -165,7 +165,7 @@
   <section class="card">
     <h2>2. 牌パレット（押すと選択中の入力先に追加）</h2>
     <div id="palette"></div>
-    <div class="feedback" id="feedback"></div>
+    <div class="feedback" id="feedback">3麻で入力できます。牌パレットを押して手牌に追加してください。</div>
     <div class="actions"><button class="plain small" id="sepBtn">｜鳴きの区切りを入れる</button>
       <span class="hint">鳴きは 3枚（または4枚）ごとに区切って入力します</span></div>
   </section>
@@ -645,6 +645,7 @@ function renderAll(syncText) {
   $('nukiVal').textContent=state.nuki;
   $('area-nuki').innerHTML=Array.from({length:state.nuki},()=>tileFace(30,'remove')).join('');
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===state.mode));
+  $('modeStatus').textContent=state.mode==='3'?'現在：3麻（萬子2〜8なし・北は抜きドラ）':'現在：4麻（全牌あり）';
   renderArea('hand',state.hand);
   renderHandMelds();
   renderArea('dora',state.dora);
@@ -868,7 +869,7 @@ function compute() {
 document.body.addEventListener('click',e=>{
   const el=e.target.closest('[data-add]'); if(!el) return;
   const t=+el.dataset.add;
-  if(state.mode==='3' && isRemovedInSanma(t)) return;
+  if(state.mode==='3' && isRemovedInSanma(t)) { feedback('3麻では萬子2〜8はありません。4麻に切り替えると追加できます。'); return; }
   const target=state.target; let msg='';
   if(target==='hand'||target==='dora') {
     if(state[target].length>=14) { feedback('これ以上追加できません'); return; }
