@@ -111,6 +111,8 @@
   .hand-row { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; }
   .hand-melds { display:flex; flex-wrap:wrap; gap:6px; border-left:2px solid var(--accent); padding-left:10px; align-items:center; min-height:50px; }
   .hand-melds:empty { display:none; }
+  .tf[data-drawn="1"] { margin-left:12px; outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+  .draw-label { font-size:10px; color:var(--accent); font-weight:bold; align-self:center; margin-left:3px; }
   .hand-melds .meld-group { border-color:var(--accent); }
   .call-section { margin-top:18px; }
   .call-section h3 { margin:0 0 8px; font-size:14px; }
@@ -181,16 +183,11 @@
       <button class="plain small" id="nukiMinus">−</button><button class="plain small" id="nukiPlus">＋</button>
       <span class="hint">北を手牌から晒すと＋1。その後、王牌から引いた牌を手牌に追加してください。</span>
     </div>
+    <div class="feedback" id="feedback">牌の追加は右のクイックパレットから行います。</div>
   </section>
 
   <section class="card">
-    <h2>2. 牌パレット（押すと選択中の入力先に追加）</h2>
-    <div id="palette"></div>
-    <div class="feedback" id="feedback">3麻で入力できます。牌パレットを押して手牌に追加してください。</div>
-  </section>
-
-  <section class="card">
-    <h2>3. 局面プレビュー</h2>
+    <h2>2. 局面プレビュー</h2>
     <div class="preview-grid">
       <div class="preview-half">
         <h3>河 <span class="hint">○で入力先切替／牌を押すと削除／赤い「鳴」で簡単に鳴ける</span></h3>
@@ -202,8 +199,7 @@
       </div>
     </div>
     <div id="quickArea" class="river-quick" hidden>
-      <div class="hint" style="margin:6px 0 3px">クイック追加：<b id="quickTarget"></b></div>
-      <div id="quickPalette" class="palette compact"></div>
+      <div class="hint" style="margin:6px 0 3px">入力先：<b id="quickTarget"></b>（牌の追加は右のクイックパレットから）</div>
       <div class="actions">
         <button class="plain small" id="sepBtn">｜鳴きの区切り</button>
         <button class="clear-btn" id="clearTargetBtn">この入力先をクリア</button>
@@ -212,7 +208,7 @@
   </section>
 
   <section class="card">
-    <h2>4. 手牌・ドラ</h2>
+    <h2>3. 手牌・ドラ</h2>
 
     <div class="field" id="field-hand">
       <div class="field-head">手牌（理牌済み） <button class="add-btn" data-set-target="hand">＋ ここに追加</button> <button class="clear-btn" data-clear="hand">クリア</button> <span class="hint">牌を押すと捨てて自分の河へ移動します（切印）</span></div>
@@ -235,11 +231,11 @@
   </section>
 
   <section class="card">
-    <h2>5. 判定基準（複数選択可）</h2>
+    <h2>4. 判定基準（複数選択可）</h2>
     <div class="row">
       <span class="lbl">和了時</span>
       <select id="scoreSeat"><option value="child">子</option><option value="dealer">親</option></select>
-      <select id="scoreMethod"><option value="ron">ロン</option><option value="tsumo">ツモ</option></select>
+      <select id="scoreMethod"><option value="auto">自動判定</option><option value="ron">ロン</option><option value="tsumo">ツモ</option></select>
       <label class="chk"><input type="checkbox" id="tsumoLoss"> ツモ損あり</label>
       <span class="hint">和了形のときに翻・符・役・点数を表示します</span>
     </div>
@@ -247,14 +243,14 @@
       <label class="chk"><input type="checkbox" id="crit-tile" checked> 牌効率（向聴数・有効牌）</label>
       <label class="chk"><input type="checkbox" id="crit-win" checked> 上がり効率（役・和了のしやすさ）</label>
       <label class="chk"><input type="checkbox" id="crit-point" checked> 点効率（ドラ・期待得点）</label>
+      <label class="chk"><input type="checkbox" id="crit-safe" checked> 安全牌（河に出ている数）</label>
     </div>
-    <div class="hint">選択した基準の平均点が最も高い捨て牌を推奨します。結果表には3基準すべてを表示します。</div>
+    <div class="hint">選択した基準の平均点が最も高い捨て牌を推奨します。結果表には4基準すべてを表示します。</div>
   </section>
 
   <section class="card">
-    <h2>6. 判定結果</h2>
+    <h2>5. 判定結果</h2>
     <div class="status" id="status"></div>
-    <div id="scorePanel"></div>
     <div class="summary" id="summary"></div>
     <div id="tableWrap"></div>
     <div class="call-section">
@@ -262,21 +258,22 @@
       <div id="callList"></div>
     </div>
     <div class="explain" id="explain"></div>
+    <div id="scorePanel"></div>
   </section>
 
   <section class="card notes">
     <h2>使い方・精度について</h2>
     <ul>
-      <li>各エリアの「＋ ここに追加」ボタン、または上部の「入力先」で追加先を選んで牌イラストを押すと追加できます。表示された牌を押すと 1 枚削除できます（手牌は「捨てる」、自分の河は「手牌に戻す」）。</li>
+      <li>牌の追加は右のクイックパレットに統一しました。上部の「入力先」や河プレビューの○で追加先を選び、右パレットの牌を押して追加します。手牌に追加した最後の牌がツモ牌として一番右に表示されます。牌を押すと削除できます。</li>
       <li>結果の「捨てる」ボタンを押すと、その牌が手牌から消えて自分の河に移り、自動で再計算されます。「元に戻す」で取り消せます。</li>
       <li>鳴きたい牌は河の牌から自動判定し、「鳴いた後の手牌｜鳴き面子」を右側にプレビューします。「鳴く」ボタンで実際に鳴くと、手牌の右に鳴き面子が表示されます（チーは4麻の上家のみ、3麻ではチーなし）。</li>
       <li>自分の鳴きは固定面子として向聴数に数えます。他家の鳴きは「見えている牌」として有効牌数の計算に使います（安全度には含みません）。</li>
       <li>デフォルトは3麻です。3麻では萬子の2〜8を除き、筒子・索子・字牌を使います。北は手牌で押すと晒して抜きドラになり、王牌から引いた牌を手牌へ追加します。抜きドラは手牌価値にのみ影響し、向聴数には影響しません。</li>
       <li>河プレビュー・河入力欄の「立」ボタンで各プレイヤーの立直状態を切り替えられます。立直中の家の河の牌は横向きに表示されます。</li>
-      <li>判定基準は3つから複数選択できます。<b>牌効率</b>＝向聴数と有効牌のみ、<b>上がり効率</b>＝役（断幺九・役牌・七対子・国士無双・平和・門清リーチ）と和了のしやすさ、<b>点効率</b>＝ドラと翻数からの期待得点です。選択した基準の平均で推奨牌を決めます。</li>
+      <li>判定基準は4つから複数選択できます。<b>牌効率</b>＝向聴数と有効牌、<b>上がり効率</b>＝役と和了のしやすさ、<b>点効率</b>＝ドラと翻数からの期待得点、<b>安全牌</b>＝河に出ている枚数です。選択した基準の平均で推奨牌を決めます。</li>
       <li>聴牌時は立直判断を表示します。門清・非フリテン・和了牌残り枚数・既存の役の価値から「立直推奨／ダマテンも検討／フリテンで不可」などを判定します。</li>
       <li>4麻のチーで複数の組み合わせがある場合、河の「鳴」ボタンを押すと候補一覧が表示され、好きな形を選べます。</li>
-      <li>和了形では翻・符・役名・点数を表示します。役・符の判定は一般的な形に限定した簡易計算です。ツモ損ありを選ぶと支払いを100点単位で切り捨てます。</li>
+      <li>和了形では翻・符・役名・点数を結果の一番下に表示します。和了方法は「自動判定」で、ツモ牌で上がっていればツモ、他家の捨て牌が上がり牌ならロンと判定します（手動で変更も可能）。ツモ損ありを選ぶと支払いを100点単位で切り捨てます。</li>
       <li>安全重視は「向聴数を最大1段まで悪くしてでも河に出ている数が多い牌」です。</li>
       <li>向聴数は通常形・七対子・国士無双を考慮します（3麻は国士無双なし）。</li>
     </ul>
@@ -351,7 +348,7 @@ const state = {
   mode:'3', target:'hand', hand:[], rivers:[[],[],[],[]], dora:[],
   melds:[[],[],[],[]], nuki:0, undo:[], lastRiverAdd:null,
   riichi:[false,false,false,false],
-  riverTilt:[[],[],[],[]], pendingTilt:[false,false,false,false]
+  riverTilt:[[],[],[],[]], pendingTilt:[false,false,false,false], drawTile:null
 };
 let callCandidates=[];
 
@@ -638,23 +635,22 @@ function calcWinningScore(c14,ownGroups,mode,doraSet,nuki,riichi,isTsumo,isDeale
   } else { points={text:rnd(basic*(isDealer?6:4))+'点'}; }
   return {labels,han,fu,points,limit,detail};
 }
+function detectWinType(handC,drawTile,rivers,fixed,mode) {
+  const hasDraw=drawTile!==null && handC[drawTile]>0;
+  const base=handC.slice();
+  if(hasDraw) base[drawTile]--; // ツモ前の13枚
+  if(hasDraw && shanten(base,fixed,mode)===0) return 'tsumo'; // 引いた牌で和了
+  for(const p of [1,2,3]) for(let t=0;t<34;t++) {
+    if(!rivers[p][t]) continue;
+    if(shanten(base.slice(),fixed,mode)===0) {
+      const c=base.slice(); c[t]++;
+      if(shanten(c,fixed,mode)<=-1) return 'ron'; // 他家の捨て牌で和了
+    }
+  }
+  return hasDraw?'tsumo':'ron';
+}
 
 /* ---------- UI 描画 ---------- */
-function buildPalette() {
-  const groups=[['萬',0,9],['筒',9,18],['索',18,27],['字',27,34]];
-  let html='';
-  for (const [label,from,to] of groups) {
-    html+='<div class="palette-row"><span class="rowlabel">'+label+'</span>';
-    for(let i=from;i<to;i++) html+='<span class="tf clickable '+tileClass(i)+((state.mode==='3'&&isRemovedInSanma(i))?' disabled':'')+'" data-add="'+i+'" title="'+(state.mode==='3'&&isRemovedInSanma(i)?'三麻では萬子2〜8はありません':NAMES[i]+'を追加')+'">'+tileFaceInner(i)+'</span>';
-    html+='</div>';
-  }
-  $('palette').innerHTML=html;
-}
-function buildQuickPalette() {
-  let html='';
-  for(let i=0;i<34;i++) html+='<span class="tf clickable '+tileClass(i)+((state.mode==='3'&&isRemovedInSanma(i))?' disabled':'')+'" data-add="'+i+'" title="'+NAMES[i]+'を追加">'+tileFaceInner(i)+'</span>';
-  $('quickPalette').innerHTML=html;
-}
 function buildSidePanel() {
   $('sideTargets').innerHTML=TARGETS.map(([id,label])=>'<button class="sp-btn" data-set-target="'+id+'">'+label+'</button>').join('');
   let html='';
@@ -739,8 +735,15 @@ function buildTargets() {
 function renderArea(target,arr) {
   const el=$('area-'+target); if(!el) return;
   const shown = target==='hand' ? arr.slice().sort((a,b)=>a-b) : arr; // 理牌
+  if(target==='hand' && state.drawTile!==null && shown.includes(state.drawTile)) {
+    shown.splice(shown.indexOf(state.drawTile),1); shown.push(state.drawTile); // ツモ牌を一番右へ
+  }
   const action = target==='hand' ? 'discard' : 'remove';
-  el.innerHTML=shown.map(t=>tileFace(t,target==='hand'&&state.mode==='3'&&t===30?'nuki':action)).join('') || '<span class="hint">（なし）</span>';
+  el.innerHTML=shown.map((t,k)=>{
+    const drawn=target==='hand' && state.drawTile!==null && k===shown.length-1 && t===state.drawTile;
+    return tileFace(t,target==='hand'&&state.mode==='3'&&t===30?'nuki':action,drawn?'data-drawn="1"':'')+
+      (drawn?'<span class="draw-label">ツモ</span>':'');
+  }).join('') || '<span class="hint">（なし）</span>';
 }
 function syncTextInputs() {
   const set=(id,v)=>{ const el=$(id); if(el) el.value=v; };
@@ -748,7 +751,7 @@ function syncTextInputs() {
   set('txt-dora',toNotation(state.dora));
 }
 function renderAll(syncText) {
-  buildPalette(); buildQuickPalette(); buildSidePanel(); buildTargets(); updateTargetUI();
+  buildSidePanel(); buildTargets(); updateTargetUI();
   $('nukiBox').hidden=state.mode!=='3';
   $('nukiVal').textContent=state.nuki;
   $('area-nuki').innerHTML=Array.from({length:state.nuki},()=>tileFace(30,'remove')).join('');
@@ -762,7 +765,7 @@ function renderAll(syncText) {
   $('undoBtn').disabled=state.undo.length===0;
 }
 function snapshot() {
-  return JSON.parse(JSON.stringify({hand:state.hand,rivers:state.rivers,dora:state.dora,melds:state.melds,nuki:state.nuki,riichi:state.riichi,riverTilt:state.riverTilt,pendingTilt:state.pendingTilt}));
+  return JSON.parse(JSON.stringify({hand:state.hand,rivers:state.rivers,dora:state.dora,melds:state.melds,nuki:state.nuki,riichi:state.riichi,riverTilt:state.riverTilt,pendingTilt:state.pendingTilt,drawTile:state.drawTile}));
 }
 function pushUndo() { state.undo.push(snapshot()); if(state.undo.length>30) state.undo.shift(); }
 // 河に牌を置く。立直宣言牌（または鳴かれた後の次の牌）だけ横向き
@@ -776,6 +779,7 @@ function pushRiverTile(player,tile) {
 function discardTile(t) {
   const idx=state.hand.indexOf(t); if(idx<0) return;
   pushUndo(); state.hand.splice(idx,1); pushRiverTile(0,t);
+  if(state.drawTile===t) state.drawTile=null;
   renderAll(true); feedback(NAMES[t]+' を捨てました（取り消し可）');
 }
 function undo() {
@@ -783,7 +787,7 @@ function undo() {
   state.hand=s.hand; state.rivers=s.rivers; state.dora=s.dora; state.melds=s.melds; state.nuki=s.nuki;
   state.riichi=(s.riichi||[false,false,false,false]).slice();
   state.riverTilt=s.riverTilt||[[],[],[],[]]; state.pendingTilt=s.pendingTilt||[false,false,false,false];
-  state.lastRiverAdd=null;
+  state.drawTile=s.drawTile===undefined?null:s.drawTile; state.lastRiverAdd=null;
   renderAll(true);
 }
 
@@ -843,13 +847,14 @@ function compute() {
     return;
   }
 
-  const crit={tile:$('crit-tile').checked,win:$('crit-win').checked,point:$('crit-point').checked};
-  if(!crit.tile&&!crit.win&&!crit.point) crit.tile=true;
-  const nCrit=(crit.tile?1:0)+(crit.win?1:0)+(crit.point?1:0);
+  const crit={tile:$('crit-tile').checked,win:$('crit-win').checked,point:$('crit-point').checked,safe:$('crit-safe').checked};
+  if(!crit.tile&&!crit.win&&!crit.point&&!crit.safe) crit.tile=true;
+  const nCrit=(crit.tile?1:0)+(crit.win?1:0)+(crit.point?1:0)+(crit.safe?1:0);
   const critNames=[];
   if(crit.tile) critNames.push('牌効率');
   if(crit.win) critNames.push('上がり効率');
   if(crit.point) critNames.push('点効率');
+  if(crit.safe) critNames.push('安全牌');
 
   const rows=[];
   for(let t=0;t<34;t++) {
@@ -875,16 +880,21 @@ function compute() {
   const maxPoint=Math.max.apply(null,rows.map(r=>r.expPoint).concat([1]));
   for(const r of rows) {
     r.pointScore=Math.round(100*r.expPoint/maxPoint);
-    r.combined=((crit.tile?r.tileScore:0)+(crit.win?r.winScore:0)+(crit.point?r.pointScore:0))/nCrit;
+    r.safeScore=Math.round(100*r.safety/4);
+    r.combined=((crit.tile?r.tileScore:0)+(crit.win?r.winScore:0)+(crit.point?r.pointScore:0)+(crit.safe?r.safeScore:0))/nCrit;
   }
   rows.sort((a,b)=>b.combined-a.combined||a.shanten-b.shanten||b.ukeire-a.ukeire);
   const effBest=rows[0];
   const safeBest=rows.filter(r=>r.shanten<=minSh+1).sort((a,b)=>b.safety-a.safety||a.shanten-b.shanten||b.ukeire-a.ukeire)[0];
   const isWin=!afterCall && shanten(handC.slice(),fixed,mode)<=-1;
   if(isWin) {
+    const detected=detectWinType(handC,state.drawTile,rivers,fixed,mode);
+    const sel=$('scoreMethod').value;
+    const method=sel==='auto'?detected:sel;
     const sc=calcWinningScore(handC.slice(),state.melds[0],mode,ds,state.nuki,state.riichi[0],
-      $('scoreMethod').value==='tsumo',$('scoreSeat').value==='dealer',$('tsumoLoss').checked);
+      method==='tsumo',$('scoreSeat').value==='dealer',$('tsumoLoss').checked);
     $('scorePanel').innerHTML='<div class="score-box"><div class="st">和了点数　'+sc.han+'翻 '+sc.fu+'符'+(sc.limit?'（'+sc.limit+'）':'')+'</div>'+
+      '<div class="sl">和了：'+(method==='tsumo'?'ツモ':'ロン')+(sel==='auto'?'（自動判定）':'')+'</div>'+
       '<div class="sl">役：'+(sc.labels.length?sc.labels.join('・'):'役なし')+'</div>'+
       '<div class="sl">点数：'+sc.points.text+'　'+(sc.detail?'／'+sc.detail:'')+'</div></div>';
   } else $('scorePanel').innerHTML='';
@@ -895,7 +905,7 @@ function compute() {
     '<div class="box eff"><div class="k">推奨捨て牌（'+critNames.join('＋')+'）</div><div class="v">'+NAMES[effBest.tile]+'</div><div class="hint">向聴数 '+shantenText(effBest.shanten)+' / 有効牌 '+effBest.ukeire+'枚 / 期待 '+effBest.expPoint+'点</div></div>'+
     '<div class="box safe"><div class="k">安全重視の捨て牌</div><div class="v">'+NAMES[safeBest.tile]+'</div><div class="hint">'+safetyText(safeBest.safety)+' / 向聴数 '+shantenText(safeBest.shanten)+'</div></div>'+nukiBox+riichiBox;
 
-  let html='<table><thead><tr><th>捨て牌</th><th>向聴数</th><th>有効牌</th><th>有効牌の種類</th><th>牌効率</th><th>上がり効率</th><th>点効率</th><th>期待点</th><th>河安全度</th><th>立直</th><th></th><th>評価</th></tr></thead><tbody>';
+  let html='<table><thead><tr><th>捨て牌</th><th>向聴数</th><th>有効牌</th><th>有効牌の種類</th><th>牌効率</th><th>上がり効率</th><th>点効率</th><th>安全</th><th>期待点</th><th>河安全度</th><th>立直</th><th></th><th>評価</th></tr></thead><tbody>';
   for(const r of rows) {
     let badges='';
     if(r===effBest) badges+='<span class="badge e">推奨</span>';
@@ -903,7 +913,7 @@ function compute() {
     html+='<tr'+(r===effBest?' class="best-eff"':'')+(r===safeBest?' class="best-safe"':'')+'>'+
       '<td>'+tileFace(r.tile)+'</td><td>'+shantenText(r.shanten)+'</td><td>'+r.ukeire+'枚</td>'+
       '<td>'+nameList(r.effective)+'</td>'+
-      '<td>'+r.tileScore+'</td><td>'+r.winScore+'</td><td>'+r.pointScore+'</td><td>'+r.expPoint+'</td>'+
+      '<td>'+r.tileScore+'</td><td>'+r.winScore+'</td><td>'+r.pointScore+'</td><td>'+r.safeScore+'</td><td>'+r.expPoint+'</td>'+
       '<td>'+safetyText(r.safety)+'</td>'+
       '<td>'+(r.riichi?r.riichi.label:'—')+'</td>'+
       '<td><button class="plain small discard-btn" data-discard="'+r.tile+'">捨てる</button></td><td>'+badges+'</td></tr>';
@@ -998,7 +1008,7 @@ document.body.addEventListener('click',e=>{
   if(target==='hand'||target==='dora') {
     if(state[target].length>=14) { feedback('これ以上追加できません'); return; }
     state[target].push(t);
-    if(target==='hand') state.hand.sort((a,b)=>a-b); // 理牌
+    if(target==='hand') { state.hand.sort((a,b)=>a-b); state.drawTile=t; } // 理牌＋ツモ牌を記録
     msg=NAMES[t]+' を'+(target==='hand'?'手牌':'ドラ表示')+'に追加';
   }
   else if(target.startsWith('river')) {
@@ -1027,7 +1037,7 @@ document.body.addEventListener('click',e=>{
 document.body.addEventListener('click',e=>{
   const b=e.target.closest('[data-clear]'); if(!b) return;
   const target=b.dataset.clear; pushUndo();
-  if(target==='hand') state.hand=[];
+  if(target==='hand') { state.hand=[]; state.drawTile=null; }
   else if(target==='dora') state.dora=[];
   else if(target.startsWith('river')) {
     const i=+target.slice(5); state.rivers[i]=[]; state.riverTilt[i]=[]; state.pendingTilt[i]=false;
@@ -1155,11 +1165,11 @@ $('resetMeldsBtn').addEventListener('click',()=>{
 });
 $('undoBtn').addEventListener('click',undo);
 $('clearBtn').addEventListener('click',()=>{
-  pushUndo(); state.hand=[]; state.rivers=[[],[],[],[]]; state.riverTilt=[[],[],[],[]]; state.pendingTilt=[false,false,false,false]; state.dora=[]; state.melds=[[],[],[],[]]; state.nuki=0; state.lastRiverAdd=null; renderAll(true);
+  pushUndo(); state.hand=[]; state.drawTile=null; state.rivers=[[],[],[],[]]; state.riverTilt=[[],[],[],[]]; state.pendingTilt=[false,false,false,false]; state.dora=[]; state.melds=[[],[],[],[]]; state.nuki=0; state.lastRiverAdd=null; renderAll(true);
 });
 $('sampleBtn').addEventListener('click',()=>{
   pushUndo();
-  state.hand=parseToArray('123m456p789s1122m5s');
+  state.hand=parseToArray('123m456p789s1122m5s'); state.drawTile=22;
   state.rivers=[parseToArray('5m8p3s'),parseToArray('2m4p7s'),parseToArray('9m1p6s'),parseToArray('3m6p2s')];
   state.riverTilt=state.rivers.map(r=>r.map(()=>false)); state.pendingTilt=[false,false,false,false];
   state.dora=parseToArray('5p');
@@ -1169,7 +1179,7 @@ $('sampleBtn').addEventListener('click',()=>{
 });
 $('sample3Btn').addEventListener('click',()=>{
   pushUndo(); state.mode='3';
-  state.hand=parseToArray('19m123p456p789s118s');
+  state.hand=parseToArray('19m123p456p789s118s'); state.drawTile=state.hand[state.hand.length-1];
   state.rivers=[parseToArray('7p3s'),parseToArray('2p5s'),parseToArray('9p6s'),parseToArray('4p2s')];
   state.riverTilt=state.rivers.map(r=>r.map(()=>false)); state.pendingTilt=[false,false,false,false];
   state.dora=parseToArray('5p'); state.melds=[[],[],[],[]]; state.nuki=2;
@@ -1180,7 +1190,7 @@ const textIds=['hand','dora'];
 for(const id of textIds) {
   $('txt-'+id).addEventListener('input',e=>{
     const v=e.target.value;
-    if(id==='hand') state.hand=clean(parseToArray(v));
+    if(id==='hand') { state.hand=clean(parseToArray(v)); state.drawTile=null; }
     else if(id==='dora') state.dora=clean(parseToArray(v));
     renderAll(false);
   });
@@ -1194,7 +1204,7 @@ $('clearTargetBtn').addEventListener('click',()=>{
   renderAll(true); feedback('入力先をクリアしました');
 });
 
-for(const id of ['crit-tile','crit-win','crit-point','scoreSeat','scoreMethod','tsumoLoss']) $(id).addEventListener('change',compute);
+for(const id of ['crit-tile','crit-win','crit-point','crit-safe','scoreSeat','scoreMethod','tsumoLoss']) $(id).addEventListener('change',compute);
 
 renderAll(true);
 </script>
