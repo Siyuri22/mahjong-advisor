@@ -12,6 +12,19 @@
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif; font-size:14px; line-height:1.6; }
   .wrap { max-width:1040px; margin:0 auto; padding:24px 16px 60px; }
+  .side-panel { position:fixed; right:14px; top:14px; width:134px; max-height:calc(100vh - 28px); overflow-y:auto;
+        background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px;
+        box-shadow:0 4px 16px rgba(0,0,0,.16); z-index:50; }
+  .sp-title { font-size:12px; font-weight:bold; text-align:center; margin-bottom:8px; color:var(--accent); }
+  .sp-targets { display:grid; grid-template-columns:1fr 1fr; gap:3px; margin-bottom:8px; }
+  .sp-btn { border:1px solid #c9c2b4; background:#fff; border-radius:4px; font-size:10px; padding:4px 2px; cursor:pointer; font-family:inherit; }
+  .sp-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .sp-palette { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; justify-items:center; }
+  .side-panel .tf { width:26px; height:34px; }
+  .side-panel .tile-img { width:24px; height:32px; }
+  .sp-note { font-size:10px; color:var(--muted); margin-top:8px; text-align:center; }
+  @media (max-width:1300px) { .side-panel { display:none; } }
+  @media (min-width:1300px) { .wrap { transform:translateX(-75px); } }
   header h1 { margin:0 0 6px; font-size:24px; }
   header p { margin:0 0 12px; color:var(--muted); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:18px; box-shadow:0 2px 6px rgba(0,0,0,.04); }
@@ -231,6 +244,13 @@
     </ul>
   </section>
 </div>
+
+<aside class="side-panel" id="sidePanel">
+  <div class="sp-title">クイック入力</div>
+  <div class="sp-targets" id="sideTargets"></div>
+  <div class="sp-palette" id="sidePalette"></div>
+  <div class="sp-note">選択中の入力先へ追加</div>
+</aside>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -525,6 +545,12 @@ function buildQuickPalette() {
   for(let i=0;i<34;i++) html+='<span class="tf clickable '+tileClass(i)+((state.mode==='3'&&isRemovedInSanma(i))?' disabled':'')+'" data-add="'+i+'" title="'+NAMES[i]+'を追加">'+tileFaceInner(i)+'</span>';
   $('riverQuickPalette').innerHTML=html;
 }
+function buildSidePanel() {
+  $('sideTargets').innerHTML=TARGETS.map(([id,label])=>'<button class="sp-btn" data-set-target="'+id+'">'+label+'</button>').join('');
+  let html='';
+  for(let i=0;i<34;i++) html+='<span class="tf clickable '+tileClass(i)+((state.mode==='3'&&isRemovedInSanma(i))?' disabled':'')+'" data-add="'+i+'" title="'+NAMES[i]+'">'+tileFaceInner(i)+'</span>';
+  $('sidePalette').innerHTML=html;
+}
 function tileImagesFromCounts(c) {
   let h='';
   for(let i=0;i<34;i++) for(let k=0;k<c[i];k++) h+=tileImg(i);
@@ -605,7 +631,7 @@ function syncTextInputs() {
   }
 }
 function renderAll(syncText) {
-  buildPalette(); buildQuickPalette(); buildTargets(); updateTargetUI(); renderRiverPreview();
+  buildPalette(); buildQuickPalette(); buildSidePanel(); buildTargets(); updateTargetUI(); renderRiverPreview();
   $('nukiBox').hidden=state.mode!=='3';
   $('nukiVal').textContent=state.nuki;
   $('area-nuki').innerHTML=Array.from({length:state.nuki},()=>tileFace(30,'remove')).join('');
