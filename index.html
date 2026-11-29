@@ -69,6 +69,14 @@
   .tf.return::before { content:"戻"; background:#2f9461; }
   .tf[data-action="nuki"]::before { content:"抜"; background:#8e5bb7; }
 
+  .hand-dora-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+  @media (max-width:900px) { .hand-dora-grid { grid-template-columns:1fr; } }
+  .field.compact { padding:8px 10px; margin:0; }
+  .field.compact .field-head { font-size:12px; margin-bottom:4px; }
+  .field.compact .area { min-height:48px; margin-bottom:4px; }
+  .field.compact .tf { width:31px; height:41px; }
+  .field.compact .tile-img { width:29px; height:39px; }
+  .field.compact input[type=text] { padding:5px 7px; font-size:12px; }
   .field { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:10px 0; background:#faf8f2; }
   .field.active { border-color:var(--accent); box-shadow:0 0 0 2px rgba(44,110,143,.18); background:#f7fbfd; }
   .add-btn { border:1px solid var(--accent); color:var(--accent); background:#eef6fa; border-radius:5px; padding:2px 8px; font-size:11px; cursor:pointer; font-family:inherit; }
@@ -211,16 +219,17 @@
   <section class="card">
     <h2>3. 手牌・ドラ</h2>
 
-    <div class="field" id="field-hand">
-      <div class="field-head">手牌（理牌済み） <button class="add-btn" data-set-target="hand">＋ ここに追加</button> <button class="clear-btn" data-clear="hand">クリア</button> <span class="hint">牌を押すと捨てて自分の河へ移動します（切印）</span></div>
-      <div class="area" id="area-hand"></div>
-      <input type="text" id="txt-hand" placeholder="例: 123m456p789s1122m5s" autocomplete="off">
-    </div>
-
-    <div class="field" id="field-dora">
-      <div class="field-head">ドラ表示牌 <button class="add-btn" data-set-target="dora">＋ ここに追加</button> <button class="clear-btn" data-clear="dora">クリア</button></div>
-      <div class="area" id="area-dora"></div>
-      <input type="text" id="txt-dora" placeholder="例: 5m" autocomplete="off">
+    <div class="hand-dora-grid">
+      <div class="field compact" id="field-hand">
+        <div class="field-head">手牌（理牌済み） <button class="add-btn" data-set-target="hand">＋</button> <button class="clear-btn" data-clear="hand">クリア</button></div>
+        <div class="area" id="area-hand"></div>
+        <input type="text" id="txt-hand" placeholder="例: 123m456p789s1122m5s" autocomplete="off">
+      </div>
+      <div class="field compact" id="field-dora">
+        <div class="field-head">ドラ表示牌 <button class="add-btn" data-set-target="dora">＋</button> <button class="clear-btn" data-clear="dora">クリア</button></div>
+        <div class="area" id="area-dora"></div>
+        <input type="text" id="txt-dora" placeholder="例: 5m" autocomplete="off">
+      </div>
     </div>
 
     <div class="actions">
