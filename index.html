@@ -370,7 +370,7 @@ const state = {
 };
 let callCandidates=[];
 
-function baseTile(i) { return i>=34?i-30:i; }
+function baseTile(i) { return i>=34?4+(i-34)*9:i; } // 34→5m, 35→5p, 36→5s
 function tileClass(i) { const b=baseTile(i); return b<9?'man':b<18?'pin':b<27?'sou':'honor'; }
 function isRemovedInSanma(i) { const b=baseTile(i); return b>=1 && b<=7; } // 萬子の2〜8が三麻では無い
 function clean(arr) {
