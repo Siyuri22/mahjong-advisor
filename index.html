@@ -60,8 +60,14 @@
   .field-head { display:flex; flex-wrap:wrap; gap:10px; align-items:baseline; font-weight:bold; font-size:13px; margin-bottom:6px; }
   .area { display:flex; flex-wrap:wrap; gap:4px; min-height:50px; align-items:flex-start; margin-bottom:6px; }
   .river-preview { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:10px; background:#f7f5ef; }
-  .rp-row { display:flex; align-items:center; gap:6px; margin:2px 0; min-height:28px; }
+  .rp-row { display:flex; align-items:center; gap:6px; margin:2px 0; min-height:28px; padding:1px 4px; border-radius:5px; }
+  .rp-row.active { background:#e7f1f7; }
+  .rp-select { width:22px; height:22px; flex:0 0 22px; border-radius:50%; border:1px solid #9aa7ae; background:#fff; color:#9aa7ae; cursor:pointer; font-size:11px; line-height:1; padding:0; font-family:inherit; }
+  .rp-select.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   .rp-label { width:40px; flex:0 0 40px; font-size:11px; font-weight:bold; color:#777; }
+  .river-quick { border-top:1px dashed var(--line); margin-top:6px; padding-top:2px; }
+  #riverQuickPalette .tf { width:26px; height:34px; }
+  #riverQuickPalette .tile-img { width:24px; height:32px; }
   .rp-tiles { display:flex; flex-wrap:wrap; gap:2px; flex:1; }
   .rp-tiles .tile-img { width:20px; height:27px; }
   .rp-count { font-size:11px; color:#999; white-space:nowrap; }
@@ -150,8 +156,12 @@
     <h2>3. 局面</h2>
 
     <div class="river-preview">
-      <div class="field-head">河プレビュー <span class="hint">河に追加するとすぐ反映されます（追加した牌は青枠で表示）</span></div>
+      <div class="field-head">河プレビュー <span class="hint">左の○で入力先を切り替え → 下のパレットで追加（追加した牌は青枠）</span></div>
       <div id="riverPreview"></div>
+      <div id="riverQuick" class="river-quick" hidden>
+        <div class="hint" style="margin:6px 0 3px">クイック追加：<b id="riverQuickTarget"></b></div>
+        <div id="riverQuickPalette" class="palette compact"></div>
+      </div>
     </div>
 
     <div class="field" id="field-hand">
@@ -510,6 +520,11 @@ function buildPalette() {
   }
   $('palette').innerHTML=html;
 }
+function buildQuickPalette() {
+  let html='';
+  for(let i=0;i<34;i++) html+='<span class="tf clickable '+tileClass(i)+((state.mode==='3'&&isRemovedInSanma(i))?' disabled':'')+'" data-add="'+i+'" title="'+NAMES[i]+'を追加">'+tileFaceInner(i)+'</span>';
+  $('riverQuickPalette').innerHTML=html;
+}
 function tileImagesFromCounts(c) {
   let h='';
   for(let i=0;i<34;i++) for(let k=0;k<c[i];k++) h+=tileImg(i);
@@ -524,7 +539,10 @@ function renderRiverPreview() {
       const marked=state.lastRiverAdd && state.lastRiverAdd.player===i && state.lastRiverAdd.index===k;
       tiles+='<span class="rp-tile'+(marked?' just-added':'')+'" title="'+NAMES[arr[k]]+'">'+tileImg(arr[k])+'</span>';
     }
-    h+='<div class="rp-row"><span class="rp-label">'+labels[i]+'</span><span class="rp-tiles">'+
+    const active=state.target==='river'+i;
+    h+='<div class="rp-row'+(active?' active':'')+'">'+
+       '<button class="rp-select'+(active?' on':'')+'" data-set-target="river'+i+'" title="入力先を'+labels[i]+'の河にする">'+(active?'●':'○')+'</button>'+
+       '<span class="rp-label">'+labels[i]+'</span><span class="rp-tiles">'+
        (tiles||'<span class="muted">（なし）</span>')+'</span><span class="rp-count">'+arr.length+'枚</span></div>';
   }
   $('riverPreview').innerHTML=h;
@@ -539,11 +557,14 @@ function updateTargetUI() {
   document.querySelectorAll('.field[id^="field-"]').forEach(f=>{
     f.classList.toggle('active',f.id==='field-'+state.target||(f.id==='field-melds'&&state.target.startsWith('meld')));
   });
+  const isRiver=state.target.startsWith('river');
+  $('riverQuick').hidden=!isRiver;
+  if(isRiver) $('riverQuickTarget').textContent=(TARGETS.find(x=>x[0]===state.target)||[])[1]||state.target;
 }
 function setTarget(t) {
-  state.target=t; updateTargetUI();
+  state.target=t; updateTargetUI(); renderRiverPreview();
   const label=(TARGETS.find(x=>x[0]===t)||[])[1]||t;
-  feedback('入力先：'+label+' — 牌パレットを押して追加');
+  feedback('入力先：'+label+' — '+(t.startsWith('river')?'河プレビューの下のパレットで追加できます':'牌パレットを押して追加'));
 }
 function tileImg(i) {
   return '<img class="tile-img" src="'+TILE_DATA[i]+'" alt="'+NAMES[i]+'" draggable="false">';
@@ -584,7 +605,7 @@ function syncTextInputs() {
   }
 }
 function renderAll(syncText) {
-  buildPalette(); buildTargets(); updateTargetUI(); renderRiverPreview();
+  buildPalette(); buildQuickPalette(); buildTargets(); updateTargetUI(); renderRiverPreview();
   $('nukiBox').hidden=state.mode!=='3';
   $('nukiVal').textContent=state.nuki;
   $('area-nuki').innerHTML=Array.from({length:state.nuki},()=>tileFace(30,'remove')).join('');
