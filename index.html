@@ -92,6 +92,9 @@
   .rp-riichi { font-size:10px; padding:1px 5px; border:1px solid #c9c2b4; background:#fff; color:#888; border-radius:4px; cursor:pointer; font-family:inherit; }
   .rp-riichi.on { background:#c0392b; border-color:#c0392b; color:#fff; font-weight:bold; }
   .rp-tile { position:relative; }
+  .call-menu { position:fixed; z-index:100; background:#fff; border:1px solid var(--accent); border-radius:6px;
+        box-shadow:0 4px 14px rgba(0,0,0,.25); padding:5px; display:flex; flex-direction:column; gap:3px; min-width:150px; }
+  .call-menu button { text-align:left; white-space:nowrap; }
   .call-badge { position:absolute; left:-5px; top:-6px; z-index:2; border:none; border-radius:50%; width:15px; height:15px;
         background:#c0392b; color:#fff; font-size:9px; line-height:15px; padding:0; cursor:pointer; font-family:inherit; display:block; box-shadow:0 1px 3px rgba(0,0,0,.25); }
   .rp-tile.rotated { transform:rotate(90deg); margin:0 4px; }
@@ -133,6 +136,9 @@
 
   .status { font-size:15px; font-weight:bold; margin-bottom:10px; }
   .status.error { color:#b84a42; }
+  .score-box { border:1px solid var(--eff-line); background:#f2faf3; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:13px; }
+  .score-box .st { font-size:15px; font-weight:bold; margin-bottom:4px; }
+  .score-box .sl { color:#555; }
   .summary { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
   .box { flex:1 1 190px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:#faf8f2; }
   .box .k { font-size:12px; color:var(--muted); }
@@ -231,6 +237,13 @@
   <section class="card">
     <h2>5. 判定基準（複数選択可）</h2>
     <div class="row">
+      <span class="lbl">和了時</span>
+      <select id="scoreSeat"><option value="child">子</option><option value="dealer">親</option></select>
+      <select id="scoreMethod"><option value="ron">ロン</option><option value="tsumo">ツモ</option></select>
+      <label class="chk"><input type="checkbox" id="tsumoLoss"> ツモ損あり</label>
+      <span class="hint">和了形のときに翻・符・役・点数を表示します</span>
+    </div>
+    <div class="row">
       <label class="chk"><input type="checkbox" id="crit-tile" checked> 牌効率（向聴数・有効牌）</label>
       <label class="chk"><input type="checkbox" id="crit-win" checked> 上がり効率（役・和了のしやすさ）</label>
       <label class="chk"><input type="checkbox" id="crit-point" checked> 点効率（ドラ・期待得点）</label>
@@ -241,6 +254,7 @@
   <section class="card">
     <h2>6. 判定結果</h2>
     <div class="status" id="status"></div>
+    <div id="scorePanel"></div>
     <div class="summary" id="summary"></div>
     <div id="tableWrap"></div>
     <div class="call-section">
@@ -261,11 +275,15 @@
       <li>河プレビュー・河入力欄の「立」ボタンで各プレイヤーの立直状態を切り替えられます。立直中の家の河の牌は横向きに表示されます。</li>
       <li>判定基準は3つから複数選択できます。<b>牌効率</b>＝向聴数と有効牌のみ、<b>上がり効率</b>＝役（断幺九・役牌・七対子・国士無双・平和・門清リーチ）と和了のしやすさ、<b>点効率</b>＝ドラと翻数からの期待得点です。選択した基準の平均で推奨牌を決めます。</li>
       <li>聴牌時は立直判断を表示します。門清・非フリテン・和了牌残り枚数・既存の役の価値から「立直推奨／ダマテンも検討／フリテンで不可」などを判定します。</li>
+      <li>4麻のチーで複数の組み合わせがある場合、河の「鳴」ボタンを押すと候補一覧が表示され、好きな形を選べます。</li>
+      <li>和了形では翻・符・役名・点数を表示します。役・符の判定は一般的な形に限定した簡易計算です。ツモ損ありを選ぶと支払いを100点単位で切り捨てます。</li>
       <li>安全重視は「向聴数を最大1段まで悪くしてでも河に出ている数が多い牌」です。</li>
       <li>向聴数は通常形・七対子・国士無双を考慮します（3麻は国士無双なし）。</li>
     </ul>
   </section>
 </div>
+
+<div class="call-menu" id="callMenu" hidden></div>
 
 <aside class="side-panel" id="sidePanel">
   <div class="sp-title">クイック入力</div>
@@ -553,6 +571,74 @@ function riichiJudge(c13,fixed,mode,visible,ownRiver,yakuLabels) {
   return {can:true,label:'立直推奨',reason:'門清聴牌で和了牌残り'+rem+'枚（'+wait+'）',wins,rem};
 }
 
+/* ---------- 和了時点数計算（簡易） ---------- */
+function decomposeWin(counts,fixedCount) {
+  const need=4-fixedCount;
+  function find(c,melds) {
+    if(melds.length===need) return c.every(v=>v===0)?melds.slice():null;
+    const i=c.findIndex(v=>v>0); if(i<0) return null;
+    if(c[i]>=3){ c[i]-=3; const r=find(c,melds.concat([{type:'trip',tile:i}])); c[i]+=3; if(r) return r; }
+    if(i<27 && i%9<=6 && c[i+1]>0 && c[i+2]>0){
+      c[i]--; c[i+1]--; c[i+2]--;
+      const r=find(c,melds.concat([{type:'seq',tile:i}]));
+      c[i]++; c[i+1]++; c[i+2]++;
+      if(r) return r;
+    }
+    return null;
+  }
+  for(let p=0;p<34;p++) if(counts[p]>=2){ const c=counts.slice(); c[p]-=2; const m=find(c,[]); if(m) return {pair:p,melds:m}; }
+  return null;
+}
+function isTerminalOrHonor(i) { return i>=27 || i%9===0 || i%9===8; }
+function calcWinningScore(c14,ownGroups,mode,doraSet,nuki,riichi,isTsumo,isDealer,tsumoLoss) {
+  const meldC=new Array(34).fill(0);
+  for(const g of ownGroups) for(const t of g) meldC[t]++;
+  const total=c14.map((v,i)=>v+meldC[i]);
+  const fixed=ownGroups.length;
+  const dec=decomposeWin(c14,fixed);
+  const chiitoi=!fixed && calcSevenPairs(c14)<=0;
+  const kokushi=!fixed && mode!=='3' && calcOrphans(c14)<=-1;
+  const labels=[]; let han=0, fu=0, detail='';
+  if(kokushi) { labels.push('国士無双'); han=13; fu=20; }
+  else if(chiitoi) { labels.push('七対子'); han=2; fu=25; }
+  else if(dec) {
+    const allSeq=dec.melds.every(m=>m.type==='seq');
+    const allTrip=dec.melds.every(m=>m.type==='trip');
+    if(allTrip) { labels.push('対々和'); han+=2; }
+    const pinfu=allSeq && dec.pair<27;
+    if(pinfu) { labels.push('平和'); han+=1; }
+    let simples=true;
+    for(let i=0;i<34;i++) if(total[i]&&isTerminalOrHonor(i)) { simples=false; break; }
+    if(simples) { labels.push('断幺九'); han+=1; }
+    for(const i of [31,32,33,27,28,29,30]) if(total[i]>=3) { labels.push('役牌'); han+=1; }
+    fu=22;
+    for(const m of dec.melds) if(m.type==='trip') fu+=isTerminalOrHonor(m.tile)?4:2;
+    for(const g of ownGroups) fu+=g.length===4?(isTerminalOrHonor(g[0])?16:8):(isTerminalOrHonor(g[0])?4:2);
+    if(!isTsumo && !fixed) fu+=10;
+    if(pinfu) fu=isTsumo?20:30;
+    fu=Math.ceil(fu/10)*10;
+    detail=dec.melds.map(m=>m.type==='seq'?NAMES[m.tile]+'順':NAMES[m.tile]+'刻').join('・')+'／雀頭'+NAMES[dec.pair];
+  }
+  if(riichi) { labels.push('立直'); han+=1; }
+  if(!fixed && isTsumo) { labels.push('門清自摸'); han+=1; }
+  let dora=nuki;
+  for(let i=0;i<34;i++) if(doraSet[i]) dora+=total[i];
+  if(dora) { labels.push('ドラ'+dora); han+=dora; }
+  let basic=fu*Math.pow(2,han+2); let limit='';
+  if(han>=13) { basic=8000; limit='役満'; }
+  else if(han>=11) { basic=6000; limit='三倍満'; }
+  else if(han>=8) { basic=4000; limit='倍満'; }
+  else if(han>=6) { basic=3000; limit='跳満'; }
+  else if(han>=5||basic>2000) { basic=2000; limit='満貫'; }
+  const rnd=n=>tsumoLoss?Math.floor(n/100)*100:Math.ceil(n/100)*100;
+  let points;
+  if(isTsumo) {
+    if(isDealer) { const e=rnd(basic*2); points={text:'子から '+e+'点ずつ（計'+(e*3)+'点）'}; }
+    else { const c=rnd(basic),d=rnd(basic*2); points={text:'子から '+c+'点／親から '+d+'点（計'+(c*2+d)+'点）'}; }
+  } else { points={text:rnd(basic*(isDealer?6:4))+'点'}; }
+  return {labels,han,fu,points,limit,detail};
+}
+
 /* ---------- UI 描画 ---------- */
 function buildPalette() {
   const groups=[['萬',0,9],['筒',9,18],['索',18,27],['字',27,34]];
@@ -596,7 +682,7 @@ function renderRiverPreview() {
       }
       tiles+='<span class="rp-tile clickable'+(marked?' just-added':'')+(tilted?' rotated':'')+
         '" data-action="remove-river" data-river="'+i+'" data-pos="'+k+'" title="押すと削除（手牌には戻りません）">'+
-        (callIdx>=0?'<button class="call-badge" data-action="call-river" data-call-idx="'+callIdx+'" title="この牌を鳴く">鳴</button>':'')+
+        (callIdx>=0?'<button class="call-badge" data-action="call-river" data-call-options="'+callCandidates.map((c,ci)=>({c,ci})).filter(x=>x.c.player===i&&x.c.tile===arr[k]).map(x=>x.ci).join(',')+'" title="この牌を鳴く">鳴</button>':'')+
         tileImg(arr[k])+'</span>';
     }
     const active=state.target==='river'+i;
@@ -705,7 +791,7 @@ function undo() {
 function clearResult(msg,isError) {
   callCandidates=[];
   $('status').textContent=msg; $('status').className='status'+(isError?' error':'');
-  $('summary').innerHTML=''; $('tableWrap').innerHTML=''; $('callList').innerHTML=''; $('explain').textContent='';
+  $('summary').innerHTML=''; $('tableWrap').innerHTML=''; $('callList').innerHTML=''; $('explain').textContent=''; $('scorePanel').innerHTML='';
 }
 function compute() {
   const northInHand=state.mode==='3'?state.hand.filter(t=>t===30).length:0;
@@ -737,7 +823,7 @@ function compute() {
   const afterCall=total===expected+1;
 
   if(beforeDraw) {
-    callCandidates=[];
+    callCandidates=[]; $('scorePanel').innerHTML='';
     const sh=shanten(handC.slice(),fixed,mode);
     const uk=ukeire(handC.slice(),visible,fixed,mode);
     const yaku13=estimateHan(handC.slice(),meldC,fixed,mode,ds,state.nuki);
@@ -795,6 +881,13 @@ function compute() {
   const effBest=rows[0];
   const safeBest=rows.filter(r=>r.shanten<=minSh+1).sort((a,b)=>b.safety-a.safety||a.shanten-b.shanten||b.ukeire-a.ukeire)[0];
   const isWin=!afterCall && shanten(handC.slice(),fixed,mode)<=-1;
+  if(isWin) {
+    const sc=calcWinningScore(handC.slice(),state.melds[0],mode,ds,state.nuki,state.riichi[0],
+      $('scoreMethod').value==='tsumo',$('scoreSeat').value==='dealer',$('tsumoLoss').checked);
+    $('scorePanel').innerHTML='<div class="score-box"><div class="st">和了点数　'+sc.han+'翻 '+sc.fu+'符'+(sc.limit?'（'+sc.limit+'）':'')+'</div>'+
+      '<div class="sl">役：'+(sc.labels.length?sc.labels.join('・'):'役なし')+'</div>'+
+      '<div class="sl">点数：'+sc.points.text+'　'+(sc.detail?'／'+sc.detail:'')+'</div></div>';
+  } else $('scorePanel').innerHTML='';
 
   $('status').textContent=(afterCall?'手牌 '+total+'枚 — 鳴き後：捨てる牌を選んでください':'手牌 '+total+'枚 — 捨て牌判定')+(isWin?' ／ 現在は和了形です':fixed?' ／ 鳴き '+fixed+' 組込み':'')+northWarn;
   $('status').className='status';
@@ -989,7 +1082,12 @@ areaContainer.addEventListener('click',e=>{
     return;
   }
   if(action==='discard') { discardTile(t); return; }
-  if(action==='call-river') { applyCall(+el.dataset.callIdx); return; }
+  if(action==='call-river') {
+    const opts=(el.dataset.callOptions||'').split(',').filter(Boolean).map(Number);
+    if(opts.length>1) { e.stopPropagation(); showCallMenu(opts,e.clientX,e.clientY); }
+    else if(opts.length===1) applyCall(opts[0]);
+    return;
+  }
   if(action==='remove-river') {
     pushUndo();
     const i=+el.dataset.river, k=+el.dataset.pos;
@@ -1032,6 +1130,24 @@ function applyCall(idx) {
 $('callList').addEventListener('click',e=>{
   const b=e.target.closest('[data-call-idx]'); if(!b) return;
   applyCall(+b.dataset.callIdx);
+});
+function showCallMenu(idxs,x,y) {
+  const el=$('callMenu');
+  el.innerHTML=idxs.map(i=>'<button class="plain small" data-call-idx="'+i+'">'+
+    callCandidates[i].type+'：'+callCandidates[i].meld.map(t=>NAMES[t]).join(' ')+
+    (callCandidates[i].cls==='rec'?' ★':'')+'</button>').join('')+
+    '<button class="plain small" data-close-menu>キャンセル</button>';
+  el.hidden=false;
+  el.style.left=Math.max(4,Math.min(x,window.innerWidth-180))+'px';
+  el.style.top=Math.max(4,Math.min(y,window.innerHeight-160))+'px';
+}
+$('callMenu').addEventListener('click',e=>{
+  const b=e.target.closest('[data-call-idx]');
+  if(b){ const i=+b.dataset.callIdx; $('callMenu').hidden=true; applyCall(i); return; }
+  if(e.target.closest('[data-close-menu]')) $('callMenu').hidden=true;
+});
+document.addEventListener('click',e=>{
+  if(!$('callMenu').hidden && !e.target.closest('#callMenu')) $('callMenu').hidden=true;
 });
 $('reloadBtn').addEventListener('click',()=>{ location.href=location.pathname+'?v='+Date.now(); });
 $('resetMeldsBtn').addEventListener('click',()=>{
@@ -1078,7 +1194,7 @@ $('clearTargetBtn').addEventListener('click',()=>{
   renderAll(true); feedback('入力先をクリアしました');
 });
 
-for(const id of ['crit-tile','crit-win','crit-point']) $(id).addEventListener('change',compute);
+for(const id of ['crit-tile','crit-win','crit-point','scoreSeat','scoreMethod','tsumoLoss']) $(id).addEventListener('change',compute);
 
 renderAll(true);
 </script>
