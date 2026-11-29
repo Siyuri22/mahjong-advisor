@@ -79,6 +79,11 @@
   .chk input { cursor:pointer; }
   .field-head { display:flex; flex-wrap:wrap; gap:10px; align-items:baseline; font-weight:bold; font-size:13px; margin-bottom:6px; }
   .area { display:flex; flex-wrap:wrap; gap:4px; min-height:50px; align-items:flex-start; margin-bottom:6px; }
+  .preview-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .preview-half { border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#faf8f2; min-width:0; }
+  .preview-half h3 { margin:0 0 6px; font-size:13px; }
+  .preview-half .rp-row { flex-wrap:wrap; }
+  @media (max-width:1000px) { .preview-grid { grid-template-columns:1fr; } }
   .river-preview { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:10px; background:#f7f5ef; }
   .rp-row { display:flex; align-items:center; gap:6px; margin:2px 0; min-height:28px; padding:1px 4px; border-radius:5px; }
   .rp-row.active { background:#e7f1f7; }
@@ -173,42 +178,43 @@
     <h2>2. 牌パレット（押すと選択中の入力先に追加）</h2>
     <div id="palette"></div>
     <div class="feedback" id="feedback">3麻で入力できます。牌パレットを押して手牌に追加してください。</div>
-    <div class="actions"><button class="plain small" id="sepBtn">｜鳴きの区切りを入れる</button>
-      <span class="hint">鳴きは 3枚（または4枚）ごとに区切って入力します</span></div>
   </section>
 
   <section class="card">
-    <h2>3. 局面</h2>
-
-    <div class="river-preview">
-      <div class="field-head">河プレビュー <span class="hint">左の○で入力先を切り替え → 下のパレットで追加（追加した牌は青枠）</span></div>
-      <div id="riverPreview"></div>
-      <div id="riverQuick" class="river-quick" hidden>
-        <div class="hint" style="margin:6px 0 3px">クイック追加：<b id="riverQuickTarget"></b></div>
-        <div id="riverQuickPalette" class="palette compact"></div>
+    <h2>3. 局面プレビュー</h2>
+    <div class="preview-grid">
+      <div class="preview-half">
+        <h3>河 <span class="hint">○で入力先切替／牌を押すと削除</span></h3>
+        <div id="riverPreview"></div>
+      </div>
+      <div class="preview-half">
+        <h3>鳴き <button class="clear-btn" id="resetMeldsBtn">全部リセット</button> <span class="hint">牌を押すと削除</span></h3>
+        <div id="meldPreview"></div>
       </div>
     </div>
+    <div id="quickArea" class="river-quick" hidden>
+      <div class="hint" style="margin:6px 0 3px">クイック追加：<b id="quickTarget"></b></div>
+      <div id="quickPalette" class="palette compact"></div>
+      <div class="actions">
+        <button class="plain small" id="sepBtn">｜鳴きの区切り</button>
+        <button class="clear-btn" id="clearTargetBtn">この入力先をクリア</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>4. 手牌・ドラ</h2>
 
     <div class="field" id="field-hand">
       <div class="field-head">手牌（理牌済み） <button class="add-btn" data-set-target="hand">＋ ここに追加</button> <button class="clear-btn" data-clear="hand">クリア</button> <span class="hint">牌を押すと捨てて自分の河へ移動します（切印）</span></div>
-      <div class="hand-row">
-        <div class="area" id="area-hand"></div>
-        <div class="hand-melds" id="handMelds"></div>
-      </div>
+      <div class="area" id="area-hand"></div>
       <input type="text" id="txt-hand" placeholder="例: 123m456p789s1122m5s" autocomplete="off">
     </div>
-
-    <div class="rivers" id="rivers"></div>
 
     <div class="field" id="field-dora">
       <div class="field-head">ドラ表示牌 <button class="add-btn" data-set-target="dora">＋ ここに追加</button> <button class="clear-btn" data-clear="dora">クリア</button></div>
       <div class="area" id="area-dora"></div>
       <input type="text" id="txt-dora" placeholder="例: 5m" autocomplete="off">
-    </div>
-
-    <div class="field" id="field-melds">
-      <div class="field-head">鳴き（副露） <button class="clear-btn" id="resetMeldsBtn">鳴きをすべてリセット</button> <span class="hint">下の「鳴き候補」から自動入力できます。手入力する場合は「＋ここに追加」→牌パレットで面子の牌を順にクリック→「区切り」で次の面子へ。</span></div>
-      <div id="melds"></div>
     </div>
 
     <div class="actions">
@@ -220,7 +226,7 @@
   </section>
 
   <section class="card">
-    <h2>4. 判定基準（複数選択可）</h2>
+    <h2>5. 判定基準（複数選択可）</h2>
     <div class="row">
       <label class="chk"><input type="checkbox" id="crit-tile" checked> 牌効率（向聴数・有効牌）</label>
       <label class="chk"><input type="checkbox" id="crit-win" checked> 上がり効率（役・和了のしやすさ）</label>
@@ -230,7 +236,7 @@
   </section>
 
   <section class="card">
-    <h2>5. 判定結果</h2>
+    <h2>6. 判定結果</h2>
     <div class="status" id="status"></div>
     <div class="summary" id="summary"></div>
     <div id="tableWrap"></div>
@@ -557,7 +563,7 @@ function buildPalette() {
 function buildQuickPalette() {
   let html='';
   for(let i=0;i<34;i++) html+='<span class="tf clickable '+tileClass(i)+((state.mode==='3'&&isRemovedInSanma(i))?' disabled':'')+'" data-add="'+i+'" title="'+NAMES[i]+'を追加">'+tileFaceInner(i)+'</span>';
-  $('riverQuickPalette').innerHTML=html;
+  $('quickPalette').innerHTML=html;
 }
 function buildSidePanel() {
   $('sideTargets').innerHTML=TARGETS.map(([id,label])=>'<button class="sp-btn" data-set-target="'+id+'">'+label+'</button>').join('');
@@ -577,19 +583,36 @@ function renderRiverPreview() {
     const arr=state.rivers[i]; let tiles='';
     for(let k=0;k<arr.length;k++) {
       const marked=state.lastRiverAdd && state.lastRiverAdd.player===i && state.lastRiverAdd.index===k;
-      tiles+='<span class="rp-tile'+(marked?' just-added':'')+(state.riichi[i]?' rotated':'')+'" title="'+NAMES[arr[k]]+'">'+tileImg(arr[k])+'</span>';
+      tiles+='<span class="rp-tile clickable'+(marked?' just-added':'')+(state.riichi[i]?' rotated':'')+
+        '" data-action="remove-river" data-river="'+i+'" data-pos="'+k+'" title="押すと削除（手牌には戻りません）">'+tileImg(arr[k])+'</span>';
     }
     const active=state.target==='river'+i;
     h+='<div class="rp-row'+(active?' active':'')+'">'+
        '<button class="rp-select'+(active?' on':'')+'" data-set-target="river'+i+'" title="入力先を'+labels[i]+'の河にする">'+(active?'●':'○')+'</button>'+
        '<button class="rp-riichi'+(state.riichi[i]?' on':'')+'" data-riichi="'+i+'" title="'+labels[i]+'の立直を切り替え">立</button>'+
        '<span class="rp-label">'+labels[i]+'</span><span class="rp-tiles">'+
-       (tiles||'<span class="muted">（なし）</span>')+'</span><span class="rp-count">'+arr.length+'枚</span></div>';
+       (tiles||'<span class="muted">（なし）</span>')+'</span><span class="rp-count">'+arr.length+'枚</span>'+
+       '<button class="clear-btn" data-clear="river'+i+'" style="font-size:10px">× </button></div>';
   }
   $('riverPreview').innerHTML=h;
 }
-function renderHandMelds() {
-  $('handMelds').innerHTML=state.melds[0].map(g=>'<span class="meld-group">'+g.map(tileImg).join('')+'</span>').join('');
+function renderMeldPreview() {
+  const labels=['自分','対面','上家','下家'];
+  let h='';
+  for(let i=0;i<4;i++) {
+    const groups=state.melds[i]; let body='';
+    for(let gi=0;gi<groups.length;gi++) {
+      body+='<span class="meld-group">'+groups[gi].map((t,ti)=>
+        '<span class="tf clickable '+tileClass(t)+'" data-action="remove-meld" data-player="'+i+'" data-group="'+gi+'" data-pos="'+ti+'" title="押すと削除">'+tileFaceInner(t)+'</span>').join('')+'</span>';
+    }
+    if(!body) body='<span class="muted">（なし）</span>';
+    const active=state.target==='meld'+i;
+    h+='<div class="rp-row'+(active?' active':'')+'">'+
+       '<button class="rp-select'+(active?' on':'')+'" data-set-target="meld'+i+'" title="入力先を'+labels[i]+'の鳴きにする">'+(active?'●':'○')+'</button>'+
+       '<span class="rp-label">'+labels[i]+'</span><span class="rp-tiles">'+body+'</span>'+
+       '<button class="clear-btn" data-clear="meld'+i+'" style="font-size:10px">×</button></div>';
+  }
+  $('meldPreview').innerHTML=h;
 }
 function feedback(msg) { $('feedback').textContent=msg; }
 function updateTargetUI() {
@@ -598,14 +621,14 @@ function updateTargetUI() {
   document.querySelectorAll('.field[id^="field-"]').forEach(f=>{
     f.classList.toggle('active',f.id==='field-'+state.target||(f.id==='field-melds'&&state.target.startsWith('meld')));
   });
-  const isRiver=state.target.startsWith('river');
-  $('riverQuick').hidden=!isRiver;
-  if(isRiver) $('riverQuickTarget').textContent=(TARGETS.find(x=>x[0]===state.target)||[])[1]||state.target;
+  const isQuick=state.target.startsWith('river')||state.target.startsWith('meld');
+  $('quickArea').hidden=!isQuick;
+  if(isQuick) $('quickTarget').textContent=(TARGETS.find(x=>x[0]===state.target)||[])[1]||state.target;
 }
 function setTarget(t) {
-  state.target=t; updateTargetUI(); renderRiverPreview();
+  state.target=t; updateTargetUI(); renderRiverPreview(); renderMeldPreview();
   const label=(TARGETS.find(x=>x[0]===t)||[])[1]||t;
-  feedback('入力先：'+label+' — '+(t.startsWith('river')?'河プレビューの下のパレットで追加できます':'牌パレットを押して追加'));
+  feedback('入力先：'+label+' — '+(t.startsWith('river')||t.startsWith('meld')?'下のクイックパレットで追加できます':'牌パレットを押して追加'));
 }
 function tileImg(i) {
   return '<img class="tile-img" src="'+TILE_DATA[i]+'" alt="'+NAMES[i]+'" draggable="false">';
@@ -614,49 +637,26 @@ function tileFaceInner(i) { return tileImg(i); }
 function buildTargets() {
   $('targets').innerHTML=TARGETS.map(([id,label])=>'<button class="target'+(state.target===id?' on':'')+'" data-target="'+id+'">'+label+'</button>').join('');
 }
-function buildRivers() {
-  const labels=['河（自分）','河（対面）','河（上家）','河（下家）'];
-  $('rivers').innerHTML=labels.map((l,i)=>
-    '<div class="field" id="field-river'+i+'"><div class="field-head">'+l+' <button class="add-btn" data-set-target="river'+i+'">＋ ここに追加</button> <button class="clear-btn" data-clear="river'+i+'">クリア</button> <button class="rp-riichi" data-riichi="'+i+'">立直</button></div><div class="area" id="area-river'+i+'"></div>'+
-    '<input type="text" id="txt-river'+i+'" placeholder="例: 3m7p1s" autocomplete="off"></div>').join('');
-}
-function buildMelds() {
-  const labels=['自分','対面','上家','下家'];
-  $('melds').innerHTML=labels.map((l,i)=>
-    '<div class="row"><span class="lbl">'+l+'</span><button class="add-btn" data-set-target="meld'+i+'">＋ ここに追加</button><button class="clear-btn" data-clear="meld'+i+'">クリア</button><input type="text" id="txt-meld'+i+'" placeholder="例: 123m 456p 1111s" autocomplete="off"></div>'+
-    '<div class="area" id="area-meld'+i+'"></div>').join('');
-}
 function renderArea(target,arr) {
   const el=$('area-'+target); if(!el) return;
-  if (target.startsWith('meld')) {
-    el.innerHTML=arr.map((g,gi)=>'<span class="meld-group">'+g.map((t,ti)=>tileFace(t,'remove','data-group="'+gi+'" data-pos="'+ti+'"')).join('')+'</span>').join('<span class="sep">｜</span>');
-  } else {
-    const action = target==='hand'?'discard':target==='river0'?'return':'remove';
-    const shown = target==='hand' ? arr.slice().sort((a,b)=>a-b) : arr; // 理牌
-    const rot = target.startsWith('river') && state.riichi[+target.slice(5)] ? 'data-rot="1"' : '';
-    el.innerHTML=shown.map(t=>tileFace(t,target==='hand'&&state.mode==='3'&&t===30?'nuki':action,rot)).join('') || '<span class="hint">（なし）</span>';
-  }
+  const shown = target==='hand' ? arr.slice().sort((a,b)=>a-b) : arr; // 理牌
+  const action = target==='hand' ? 'discard' : 'remove';
+  el.innerHTML=shown.map(t=>tileFace(t,target==='hand'&&state.mode==='3'&&t===30?'nuki':action)).join('') || '<span class="hint">（なし）</span>';
 }
 function syncTextInputs() {
   const set=(id,v)=>{ const el=$(id); if(el) el.value=v; };
   set('txt-hand',toNotation(state.hand));
   set('txt-dora',toNotation(state.dora));
-  for(let i=0;i<4;i++) {
-    set('txt-river'+i,toNotation(state.rivers[i]));
-    set('txt-meld'+i,meldNotation(state.melds[i]));
-  }
 }
 function renderAll(syncText) {
-  buildPalette(); buildQuickPalette(); buildSidePanel(); buildTargets(); updateTargetUI(); renderRiverPreview();
+  buildPalette(); buildQuickPalette(); buildSidePanel(); buildTargets(); updateTargetUI(); renderRiverPreview(); renderMeldPreview();
   $('nukiBox').hidden=state.mode!=='3';
   $('nukiVal').textContent=state.nuki;
   $('area-nuki').innerHTML=Array.from({length:state.nuki},()=>tileFace(30,'remove')).join('');
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===state.mode));
   $('modeStatus').textContent=state.mode==='3'?'現在：3麻（萬子2〜8なし・北は抜きドラ）':'現在：4麻（全牌あり）';
   renderArea('hand',state.hand);
-  renderHandMelds();
   renderArea('dora',state.dora);
-  for(let i=0;i<4;i++){ renderArea('river'+i,state.rivers[i]); renderArea('meld'+i,state.melds[i]); }
   if (syncText) syncTextInputs();
   $('undoBtn').disabled=state.undo.length===0;
   compute();
@@ -950,21 +950,25 @@ areaContainer.addEventListener('click',e=>{
     return;
   }
   if(action==='discard') { discardTile(t); return; }
-  if(action==='return') {
-    pushUndo(); const ri=state.rivers[0].indexOf(t); if(ri>=0) state.rivers[0].splice(ri,1); state.hand.push(t);
-    state.lastRiverAdd=null; renderAll(true); return;
+  if(action==='remove-river') {
+    pushUndo();
+    const i=+el.dataset.river, k=+el.dataset.pos;
+    state.rivers[i].splice(k,1);
+    if(state.lastRiverAdd&&state.lastRiverAdd.player===i) state.lastRiverAdd=null;
+    renderAll(true); feedback('河から'+NAMES[t]+'を削除しました（手牌には戻りません）'); return;
   }
-  // remove: どのエリアか特定
+  if(action==='remove-meld') {
+    pushUndo();
+    const i=+el.dataset.player, gi=+el.dataset.group, pi=+el.dataset.pos;
+    state.melds[i][gi].splice(pi,1);
+    if(!state.melds[i][gi].length) state.melds[i].splice(gi,1);
+    renderAll(true); feedback('鳴きから牌を削除しました'); return;
+  }
+  // ドラ表示／晒した北
   const area=el.closest('.area'); if(!area) return;
   const id=area.id;
   if(id==='area-nuki') { state.nuki=Math.max(0,state.nuki-1); renderAll(true); feedback('晒した北を戻しました'); return; }
-  if(id.startsWith('area-river')) { const i=+id.slice(10); const ri=state.rivers[i].indexOf(t); if(ri>=0) state.rivers[i].splice(ri,1); }
-  else if(id==='area-dora') { const ri=state.dora.indexOf(t); if(ri>=0) state.dora.splice(ri,1); }
-  else if(id.startsWith('area-meld')) {
-    const i=+id.slice(9), gi=+(el.dataset.group||0), pi=+(el.dataset.pos||0);
-    state.melds[i][gi].splice(pi,1);
-    if(!state.melds[i][gi].length) state.melds[i].splice(gi,1);
-  }
+  if(id==='area-dora') { const ri=state.dora.indexOf(t); if(ri>=0) state.dora.splice(ri,1); }
   renderAll(true);
 });
 $('tableWrap').addEventListener('click',e=>{
@@ -1007,21 +1011,23 @@ $('sample3Btn').addEventListener('click',()=>{
   renderAll(true); feedback('3麻サンプル（抜きドラ2枚）を入力しました');
 });
 
-// 入力欄を先に生成してからイベントを登録する（順序が逆だと null で例外になる）
-buildRivers();
-buildMelds();
-
-const textIds=['hand','dora',...[0,1,2,3].map(i=>'river'+i),...[0,1,2,3].map(i=>'meld'+i)];
+const textIds=['hand','dora'];
 for(const id of textIds) {
   $('txt-'+id).addEventListener('input',e=>{
     const v=e.target.value;
     if(id==='hand') state.hand=clean(parseToArray(v));
     else if(id==='dora') state.dora=clean(parseToArray(v));
-    else if(id.startsWith('river')) { const i=+id.slice(5); state.rivers[i]=clean(parseToArray(v)); if(state.lastRiverAdd&&state.lastRiverAdd.player===i) state.lastRiverAdd=null; }
-    else if(id.startsWith('meld')) state.melds[+id.slice(4)]=parseMelds(v);
     renderAll(false);
   });
 }
+
+$('clearTargetBtn').addEventListener('click',()=>{
+  const t=state.target; pushUndo();
+  if(t.startsWith('river')) state.rivers[+t.slice(5)]=[];
+  else if(t.startsWith('meld')) state.melds[+t.slice(4)]=[];
+  state.lastRiverAdd=null;
+  renderAll(true); feedback('入力先をクリアしました');
+});
 
 for(const id of ['crit-tile','crit-win','crit-point']) $(id).addEventListener('change',compute);
 
