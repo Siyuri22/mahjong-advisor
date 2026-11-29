@@ -91,6 +91,9 @@
   .rp-select.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   .rp-riichi { font-size:10px; padding:1px 5px; border:1px solid #c9c2b4; background:#fff; color:#888; border-radius:4px; cursor:pointer; font-family:inherit; }
   .rp-riichi.on { background:#c0392b; border-color:#c0392b; color:#fff; font-weight:bold; }
+  .rp-tile { position:relative; }
+  .call-badge { position:absolute; left:-5px; top:-6px; z-index:2; border:none; border-radius:50%; width:15px; height:15px;
+        background:#c0392b; color:#fff; font-size:9px; line-height:15px; padding:0; cursor:pointer; font-family:inherit; display:block; box-shadow:0 1px 3px rgba(0,0,0,.25); }
   .rp-tile.rotated { transform:rotate(90deg); margin:0 4px; }
   .tf[data-rot="1"] { transform:rotate(90deg); margin:0 5px; }
   .tf[data-rot="1"]:hover { transform:rotate(90deg) translateY(-2px); }
@@ -184,11 +187,11 @@
     <h2>3. 局面プレビュー</h2>
     <div class="preview-grid">
       <div class="preview-half">
-        <h3>河 <span class="hint">○で入力先切替／牌を押すと削除</span></h3>
+        <h3>河 <span class="hint">○で入力先切替／牌を押すと削除／赤い「鳴」で簡単に鳴ける</span></h3>
         <div id="riverPreview"></div>
       </div>
       <div class="preview-half">
-        <h3>鳴き <button class="clear-btn" id="resetMeldsBtn">全部リセット</button> <span class="hint">牌を押すと削除</span></h3>
+        <h3>鳴き <button class="clear-btn" id="resetMeldsBtn">全部リセット</button> <span class="hint">河の赤い「鳴」で自動入力／牌を押すと削除。手動入力は○で入力先を選択</span></h3>
         <div id="meldPreview"></div>
       </div>
     </div>
@@ -585,8 +588,16 @@ function renderRiverPreview() {
     for(let k=0;k<arr.length;k++) {
       const marked=state.lastRiverAdd && state.lastRiverAdd.player===i && state.lastRiverAdd.index===k;
       const tilted=state.riverTilt[i][k]===true;
+      let callIdx=-1;
+      if(i>=1) {
+        const matches=callCandidates.map((c,ci)=>({c,ci})).filter(x=>x.c.player===i&&x.c.tile===arr[k]);
+        matches.sort((a,b)=>(a.c.cls==='rec'?0:1)-(b.c.cls==='rec'?0:1));
+        if(matches.length) callIdx=matches[0].ci;
+      }
       tiles+='<span class="rp-tile clickable'+(marked?' just-added':'')+(tilted?' rotated':'')+
-        '" data-action="remove-river" data-river="'+i+'" data-pos="'+k+'" title="押すと削除（手牌には戻りません）">'+tileImg(arr[k])+'</span>';
+        '" data-action="remove-river" data-river="'+i+'" data-pos="'+k+'" title="押すと削除（手牌には戻りません）">'+
+        (callIdx>=0?'<button class="call-badge" data-action="call-river" data-call-idx="'+callIdx+'" title="この牌を鳴く">鳴</button>':'')+
+        tileImg(arr[k])+'</span>';
     }
     const active=state.target==='river'+i;
     h+='<div class="rp-row'+(active?' active':'')+'">'+
@@ -651,7 +662,7 @@ function syncTextInputs() {
   set('txt-dora',toNotation(state.dora));
 }
 function renderAll(syncText) {
-  buildPalette(); buildQuickPalette(); buildSidePanel(); buildTargets(); updateTargetUI(); renderRiverPreview(); renderMeldPreview();
+  buildPalette(); buildQuickPalette(); buildSidePanel(); buildTargets(); updateTargetUI();
   $('nukiBox').hidden=state.mode!=='3';
   $('nukiVal').textContent=state.nuki;
   $('area-nuki').innerHTML=Array.from({length:state.nuki},()=>tileFace(30,'remove')).join('');
@@ -660,8 +671,9 @@ function renderAll(syncText) {
   renderArea('hand',state.hand);
   renderArea('dora',state.dora);
   if (syncText) syncTextInputs();
+  compute(); // 鳴き候補を作ってからプレビューを描画する
+  renderRiverPreview(); renderMeldPreview();
   $('undoBtn').disabled=state.undo.length===0;
-  compute();
 }
 function snapshot() {
   return JSON.parse(JSON.stringify({hand:state.hand,rivers:state.rivers,dora:state.dora,melds:state.melds,nuki:state.nuki,riichi:state.riichi,riverTilt:state.riverTilt,pendingTilt:state.pendingTilt}));
@@ -977,6 +989,7 @@ areaContainer.addEventListener('click',e=>{
     return;
   }
   if(action==='discard') { discardTile(t); return; }
+  if(action==='call-river') { applyCall(+el.dataset.callIdx); return; }
   if(action==='remove-river') {
     pushUndo();
     const i=+el.dataset.river, k=+el.dataset.pos;
@@ -1002,9 +1015,8 @@ $('tableWrap').addEventListener('click',e=>{
   const b=e.target.closest('[data-discard]'); if(!b) return;
   discardTile(+b.dataset.discard);
 });
-$('callList').addEventListener('click',e=>{
-  const b=e.target.closest('[data-call-idx]'); if(!b) return;
-  const c=callCandidates[+b.dataset.callIdx]; if(!c) return;
+function applyCall(idx) {
+  const c=callCandidates[idx]; if(!c) return;
   pushUndo();
   for(const u of c.used) { const i=state.hand.indexOf(u); if(i>=0) state.hand.splice(i,1); }
   state.melds[0].push(c.meld.slice());
@@ -1016,6 +1028,10 @@ $('callList').addEventListener('click',e=>{
   if(state.lastRiverAdd&&state.lastRiverAdd.player===c.player) state.lastRiverAdd=null;
   renderAll(true);
   feedback(c.type+'：'+NAMES[c.tile]+' を鳴きました。'+(c.type==='カン'?'王牌を引いてから':'')+'捨てる牌を選んでください');
+}
+$('callList').addEventListener('click',e=>{
+  const b=e.target.closest('[data-call-idx]'); if(!b) return;
+  applyCall(+b.dataset.callIdx);
 });
 $('reloadBtn').addEventListener('click',()=>{ location.href=location.pathname+'?v='+Date.now(); });
 $('resetMeldsBtn').addEventListener('click',()=>{
